@@ -66,6 +66,8 @@
     let favorites=[],favoriteError='',favoriteBlocked=false;
     const spellSelections=new Map();
     let undoStack=[],redoStack=[],lastCommitted=structuredClone(state);
+    let baseline=structuredClone(state);
+    let baselineEquip=engine.equipment(baseline);
     function readFavorites(text){const input=JSON.parse(text||'{"schema":1,"ids":[]}');if(input.schema!==1||!Array.isArray(input.ids)||input.ids.length>data.weapons.length||input.ids.some(id=>!C.weapons.has(id)))throw new Error();return [...new Set(input.ids)];}
     try{favorites=readFavorites(localStorage.getItem(FAVORITES));}catch{favoriteBlocked=true;favoriteError='お気に入りを復元できません。保存済みの値を保護しています。';}
     function toggleFavorite(id){
@@ -92,8 +94,9 @@
     function weightBudgetText(equip){const b=engine.loadBudget(equip);return b.below?`中量以下を維持：あと${number(b.canAdd,1)}まで追加可能`:`中量に戻す：${number(b.mustRemove,1)}以上軽くする`;}
     function signed(n,digits=1){return (n>0?'+':'')+number(n,digits);}
     function setupControls(){
+      $('edit-weapon').innerHTML=option('','装備なし')+data.variants.map(v=>option(v.id,weaponName(v))).join('');
       $('class-select').innerHTML=data.classes.map(c=>option(c.name_en,CLASSES[c.name_en]||c.name_en)).join('');
-      $('stat-fields').innerHTML=EREngine.STATS.map(a=>`<label>${LABEL[a]}<span class="stat-input"><button type="button" data-step="${a}" data-delta="-1" aria-label="${LABEL[a]}を1下げる">−</button><input id="stat-${a}" aria-label="${LABEL[a]}" data-stat="${a}" type="number" min="1" max="99" inputmode="numeric"><button type="button" data-step="${a}" data-delta="1" aria-label="${LABEL[a]}を1上げる">＋</button></span></label>`).join('');
+      $('stat-fields').innerHTML=EREngine.STATS.map(a=>`<label>${LABEL[a]}<span class="stat-input"><button type="button" data-step="${a}" data-delta="-1" aria-label="${LABEL[a]}を1下げる">−</button><input id="stat-${a}" aria-label="${LABEL[a]}" data-stat="${a}" type="number" min="1" max="99" inputmode="numeric"><button type="button" data-step="${a}" data-delta="1" aria-label="${LABEL[a]}を1上げる">＋</button></span><span class="stat-track" aria-hidden="true"><i id="bar-${a}"></i></span></label>`).join('');
       $('weapon-category').innerHTML=option('','すべて')+Object.entries(CATEGORY).map(([id,n])=>option(id,n)).join('');
       $('weapon-affinity').innerHTML=option('','すべて')+Object.entries(AFFINITY).map(([id,n])=>option(id,n)).join('');
       $('catalyst-select').innerHTML=option('','装備可能な触媒から、成分威力が最大のもの')+compatibleCatalysts.map(v=>option(v.id,weaponName(v))).join('');
@@ -223,8 +226,39 @@
       $('spell-results').innerHTML=cards.slice(0,spellLimit).map(({rows,selected:{v,s,r,cat,score}},i)=>`<article class="item" data-spell-card="${esc(s.id)}"><div class="rank">${score===null?'—':String(i+1).padStart(2,'0')} / ${metric}</div><div class="item-head"><div><h3 class="name">${esc(name(s))}</h3><p class="english">${esc(v.name_en)}</p></div><div class="score"><strong>${number(score,sort==='efficiency'?1:0)}</strong><small>${r.fp>0?`FP ${r.fp}`:'FP要確認'}</small></div></div>${rows.length>1?`<label class="spell-component">比較する成分<select data-spell-component="${esc(s.id)}">${rows.map(row=>option(row.v.id,`${row.v.name_en} · FP ${row.r.fp??'未計算'}`,row.v.id===v.id)).join('')}</select></label>`:'<p class="field-note">比較できる成分：1件</p>'}<div class="badges"><span class="badge">${s.type==='Sorcery'?'魔術':'祈祷'}</span><span class="badge">${s.memory_slots}枠</span><span class="badge ${r.usable?'ok':'bad'}">${r.required.length?esc(missingText(r.required)):!r.correctTool?'対応触媒なし':!r.catalyst?.usable?'触媒の能力不足':'使用可能'}</span></div><p class="english">触媒：${esc(cat?name(C.weapons.get(C.variants.get(cat).weapon_id)):'なし')} ${r.catalyst?'+'+r.catalyst.upgrade:''}</p><div class="typed">${r.power?typed(r.power.map(n=>n*multiplier())):'直接攻撃成分は未計算'}</div><div class="actions"><button class="small" data-spell-detail="${esc(v.id)}">係数・詳細</button><button class="small" data-memorize="${esc(s.id)}">${state.memorized.includes(s.id)?'記憶から外す':'記憶する'}</button></div></article>`).join('')||'<p class="empty">一致する魔法がありません。触媒や能力値、検索条件を変えてください。</p>';
       $('spell-more').hidden=spellLimit>=cards.length;
     }
+    function rightHand(build,equip){
+      const weapon=C.variants.get(build.weapons[0]);
+      return weapon && engine.weapon(weapon,equip.stats,{twoHand:build.settings.twoHand,upgrade:engine.getUpgrade(weapon,build.settings)});
+    }
+    function refreshChanges(){
+      $('edit-weapon').value=state.weapons[0];
+      const current=rightHand(state,derived),before=rightHand(baseline,baselineEquip);
+      $('edit-requirements').textContent=current?(current.usable?'必要能力値を満たしています':missingText(current.missing)):'右手1を選ぶと攻撃力を比較できます。';
+      for(const key of EREngine.STATS){
+        const start=baseline.stats[key],end=state.stats[key],max=Math.max(start,end);
+        const bar=$('bar-'+key);
+        bar.style.width=(100*max/99)+'%';
+        const edge=(100*Math.min(start,end)/max)+'%';
+        bar.style.background=`linear-gradient(to right,#91a693 ${edge},${end>=start?'var(--gold)':'var(--bad)'} ${edge})`;
+        bar.parentElement.title=`基準 ${start} → 現在 ${end}`;
+      }
+      const rows=[['右手1 AR',before?.total,current?.total],['HP',baselineEquip.hp,derived.hp],['FP',baselineEquip.fp,derived.fp]];
+      $('live-change').innerHTML=rows.map(([label,a,b])=>{
+        const change=a==null||b==null?'—':signed(Math.round(b)-Math.round(a),0);
+        return `<div><small>${label} · 基準 ${a==null?'—':number(a,0)}</small><b>${b==null?'—':number(b,0)} <small style="display:inline">(${change})</small></b></div>`;
+      }).join('');
+    }
+    function savedRadar(stats){
+      const keys=EREngine.STATS;
+      const points=scale=>keys.map((key,i)=>{
+        const angle=i*2*Math.PI/keys.length-Math.PI/2,r=29*scale(key);
+        return [40+r*Math.cos(angle),40+r*Math.sin(angle)].join(',');
+      }).join(' ');
+      return `<svg class="save-radar" viewBox="0 0 80 80" role="img" aria-label="${esc(keys.map(k=>LABEL[k]+stats[k]).join('、'))}"><polygon points="${points(()=>1)}" fill="none" stroke="#69796a"/><polygon points="${points(()=>0.5)}" fill="none" stroke="#445045"/><polygon points="${points(k=>stats[k]/99)}" fill="#ab9259" stroke="currentColor"/><g fill="currentColor" font-size="8" text-anchor="middle">${keys.map((k,i)=>{const t=i*Math.PI/4-Math.PI/2;return `<text x="${40+36*Math.cos(t)}" y="${43+36*Math.sin(t)}">${LABEL[k][0]}</text>`;}).join('')}</g></svg>`;
+    }
     function refreshSummary(){
       derived=engine.equipment(state);
+      refreshChanges();
       const baseClass=data.classes.find(c=>c.name_en===state.className),level=engine.buildLevel(state);
       $('level-chip').textContent='Lv.'+level;
       const remaining=state.settings.targetLevel==null?null:state.settings.targetLevel-level;
@@ -237,7 +271,7 @@
       const equipped=state.weapons.map((id,i)=>({v:C.variants.get(id),i})).filter(x=>x.v);
       const missing=equipped.map(({v,i})=>({v,i,r:weaponResult(v)})).filter(x=>!x.r.usable);
       const handSummary=[0,3].map(i=>{const v=C.variants.get(state.weapons[i]);return `<div><small>${i===0?'右手1':'左手1'}</small><strong>${v?esc(weaponName(v)):'装備なし'}</strong>${v?`<small>計算AR ${number(weaponResult(v).total)} · +${weaponResult(v).upgrade}</small>`:''}</div>`;}).join('');
-      $('build-overview').innerHTML=`<div class="overview-heading"><strong>現在のビルド · Lv.${level}</strong><span class="badge ${derived.ratio<.7?'ok':'bad'}">${esc(derived.roll)} · ${number(derived.ratio*100,1)}%</span><button class="small" data-tab="equipment">装備構成を開く</button></div><p class="field-note${remaining<0?' overview-warning':''}">${remaining!==null?esc(budgetText):''}</p><p class="field-note">${esc(weightBudgetText(derived))}（0.1刻み）</p><div class="overview-weapons">${handSummary}</div>${below.length?`<p class="overview-warning">素性の初期値未満：${below.map(a=>LABEL[a]).join('・')}</p>`:''}${missing.map(({v,i,r})=>`<p class="overview-warning">${slotName(i)}：${esc(weaponName(v))} — ${esc(missingText(r.missing))}</p>`).join('')}${state.memorized.some(id=>Object.entries(C.spells.get(id).requirements).some(([a,n])=>derived.stats[a]<n))?'<p class="overview-warning">記憶魔法に要求能力不足があります。</p>':''}${memoryUsed()>memoryAvailable()?'<p class="overview-warning">記憶枠が不足しています。</p>':''}`;
+      $('build-overview').innerHTML=`<div class="overview-heading"><strong>現在のビルド · Lv.${level}</strong><span class="badge ${derived.ratio<.7?'ok':'bad'}">${esc(derived.roll)} · ${number(derived.ratio*100,1)}%</span><button class="small" data-tab="equipment">装備構成を開く</button></div><p class="field-note${remaining<0?' overview-warning':''}">${remaining!==null?esc(budgetText):''}</p><div class="load-track" aria-hidden="true"><i style="width:${Math.min(100,100*derived.ratio)}%"></i></div><small>軽量 30%未満 ／ 中量 70%未満 ／ 重量 100%未満</small><p class="field-note">${esc(weightBudgetText(derived))}（0.1刻み）</p><div class="overview-weapons">${handSummary}</div>${below.length?`<p class="overview-warning">素性の初期値未満：${below.map(a=>LABEL[a]).join('・')}</p>`:''}${missing.map(({v,i,r})=>`<p class="overview-warning">${slotName(i)}：${esc(weaponName(v))} — ${esc(missingText(r.missing))}</p>`).join('')}${state.memorized.some(id=>Object.entries(C.spells.get(id).requirements).some(([a,n])=>derived.stats[a]<n))?'<p class="overview-warning">記憶魔法に要求能力不足があります。</p>':''}${memoryUsed()>memoryAvailable()?'<p class="overview-warning">記憶枠が不足しています。</p>':''}`;
       renderCompareBar();renderHistory();
       $('compare-count').textContent=state.compare.length;
       $('autosave-status').textContent=saveError||'入力はこの端末に保存されます';$('autosave-status').className='status'+(saveError?' error':'');
@@ -280,7 +314,7 @@
     }
     function renderSaves(){
       renderBuildComparison();
-      $('saved-builds').innerHTML=saved===null?'<p class="notice">保存一覧の形式を確認できません。既存データを保護するため、この一覧への書込みを停止しています。</p>':saved.map(s=>`<div class="save-card"><div><strong>${esc(s.state.name||'無名のビルド')}</strong><p class="english">${statsLabel(s.state.stats)}<br>${esc(new Date(s.updated).toLocaleString('ja-JP'))}</p></div><div class="actions"><button class="small" data-load-save="${esc(s.key)}">読み込む</button><button class="small" data-delete-save="${esc(s.key)}">削除</button></div></div>`).join('')||'<p class="empty">まだ保存したビルドはありません。</p>';
+      $('saved-builds').innerHTML=saved===null?'<p class="notice">保存一覧の形式を確認できません。既存データを保護するため、この一覧への書込みを停止しています。</p>':saved.map(s=>`<div class="save-card">${savedRadar(s.state.stats)}<div><strong>${esc(s.state.name||'無名のビルド')}</strong><p class="english">${statsLabel(s.state.stats)}<br>${esc(new Date(s.updated).toLocaleString('ja-JP'))}</p></div><div class="actions"><button class="small" data-load-save="${esc(s.key)}">読み込む</button><button class="small" data-delete-save="${esc(s.key)}">削除</button></div></div>`).join('')||'<p class="empty">まだ保存したビルドはありません。</p>';
     }
     function fillAbout(){
       $('about-content').innerHTML=`<div class="notice">現在の版：${esc(data.version)}。全パラメータの1.17.1差分と実機ダメージは未検証です。取得日：${esc(data.collected)}。</div><details open><summary>反映する計算</summary><ul><li>武器の派生・強化・属性補正・要求能力不足と両手の筋力補正。</li><li>杖・聖印の属性別補正、魔法の攻撃係数、限定知力／信仰補正。</li><li>選択した防具・タリスマンの常時能力値、HP・FP・スタミナ・重量、基本カット率。</li><li>敵の防御力とカット率を用いた、選んだ成分のPvE推定。</li><li>戦技の武器攻撃成分を、選んだ動作・命中判定・武器派生・能力値・対象敵で推定。FP不足版と構え分岐を別モデルにし、独自補正の弾は未計算として表示。</li><li>限定した通常攻撃モデルの連続DPS（理論値・未実測）。1段ずつ防御計算し、最終段から初段への時間も含む。</li><li>影樹の加護と指定した攻撃力倍率。基礎AR順位はこれらを除いて比較。</li></ul></details><details><summary>未反映・未検証</summary><ul><li>系統強化、連撃、HP条件、武器固有の攻撃効果、バフの競合、PvP、カウンター、部位。</li><li>多段・継続の総威力、魔法・戦技DPS、速度変化を含む攻撃・詠唱速度、追加弾、全段命中、状態異常の発症ダメージ。</li><li>敵の追加人数補正・特殊フェーズ・発症後耐性、遺灰の性能ランキング。</li><li>防具の打撃・斬撃・刺突個別カット率は装備合成表示では省略。</li><li>武器8件・防具18件の日本語名が欠落。英語名で表示します。</li><li>DLCフラグは元資料の分類です。現行の入手条件や所有コンテンツを保証しません。</li></ul><p>手動倍率は攻撃力に掛けます。最終ダメージに掛かる効果を代用すると誤差が生じます。未対応効果を自動で反映したとは扱いません。</p></details><details><summary>DPSモデルの範囲</summary><p>通常攻撃86プロファイルに対応。資料の30フレームを1秒として換算したモデルです。実機の入力受付・ヒットストップ・命中回数は未検証。速度変化、固有モーション、多段などは未対応として表示します。魔法・戦技のDPSはまだ計算しません。</p></details><details><summary>照合結果</summary><p>武器3,296派生の基礎値・要求能力値、触媒33件の特定能力値セット、魔法派生495行の係数を資料間で照合。元資料が同じ抽出データに由来する可能性があり、独立した実機検証ではありません。</p><p>防御式は収集したBuild Planner「Damage Calc」N19を参照。各属性・各ヒットに個別適用する推定です。</p></details><details><summary>データ出典・利用表記</summary><div class="source-list">${data.sources.filter(s=>s.id==='weapon-source:public/regulation-vanilla-v1.17.js'||s.id.startsWith('frame:')||s.id.startsWith('localization')||['build-planner','misc-effects','motion-values','pve-enemies','player-stats'].includes(s.id)).map(s=>`<div><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.id)}</a><p class="english">版：${esc(s.version)}<br>SHA-256：${esc(s.sha256)}</p></div>`).join('')}</div><p>公開資料から計算に必要な数値・名称を抽出。元のワークブック一式はこのアプリには含めません。ゲームや公式作品の権利は各権利者に帰属します。</p><pre>${esc(data.mit)}</pre></details><details><summary>保存・共有・オフライン</summary><p>HTML内に計算データを内蔵し、計算時に外部APIへ入力を送りません。Appsの台帳経由で一度開いたアプリは台帳のオフライン保持を利用できます。HTMLをダウンロードして単体でも動作します。データ展開には対応ブラウザが必要です。</p><p>共有リンクはURLの#部分にビルド情報を含みます。保存はこの端末のブラウザ内だけです。JSONの書出しを使うと端末を移れます。別タブの変更を検出した場合は知らせます。</p></details>`;
@@ -517,6 +551,7 @@
       if(el.id==='upgrade-mode'){state.settings.upgradeMode=el.value;$('upgrade-fields').hidden=el.value!=='custom';update();return;}
       if(el.id==='two-hand'||el.id==='in-shadow'){state.settings[el.id==='two-hand'?'twoHand':'inShadow']=el.checked;update();return;}
       if(el.id==='catalyst-select'){state.catalyst=el.value;update();return;}
+      if(el.id==='edit-weapon'){state.weapons[0]=el.value;fillWeaponOptions();update();return;}
       if(el.dataset.weaponSlot){state.weapons[+el.dataset.weaponSlot]=el.value;update();return;}
       if(el.dataset.armorSlot){state.armor[+el.dataset.armorSlot]=el.value;update();return;}
       if(el.dataset.talismanSlot){const i=+el.dataset.talismanSlot,item=C.talismans.get(el.value);if(item&&state.talismans.some((id,j)=>j!==i&&C.talismans.get(id)?.group===item.group)){el.value=state.talismans[i];toast('同じ系統のタリスマンは同時に装備できません');return;}state.talismans[i]=el.value;update();return;}
@@ -531,6 +566,7 @@
     document.addEventListener('click',event=>{
       const el=event.target.closest('button,a');if(!el)return;flushStatInput();
       if(el.dataset.tab){activate(el.dataset.tab);return;}
+      if(el.id==='pin-build'){baseline=structuredClone(state);baselineEquip=engine.equipment(baseline);refreshChanges();toast('現在の配分と装備を比較基準にしました');return;}
       if(el.dataset.step){const a=el.dataset.step;state.stats[a]=EREngine.clamp(state.stats[a]+Number(el.dataset.delta),1,99);$('stat-'+a).value=state.stats[a];update();return;}
       if(el.dataset.weaponDetail){showWeaponDetail(el.dataset.weaponDetail);return;}
       if(el.dataset.skillWeapon){useSkillWeapon(el.dataset.skillWeapon);return;}

@@ -20,6 +20,15 @@
 .history-toolbar{margin:0 0 18px}.history-toolbar small{font-size:11px}.favorite-button{margin-top:6px}.favorite-button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}.spell-component{margin-top:12px}.spell-component select{width:100%;max-width:100%}.build-ab{margin-top:24px}.ab-table td{white-space:normal;overflow-wrap:anywhere;min-width:85px}.ab-table th{white-space:normal;min-width:85px}.ab-table .ab-changed{background:#d9ba7810}.ab-table .ab-changed td:last-child{color:var(--gold)}#equip-targets small{margin-top:5px}#equip-targets .badge{white-space:normal}.overview-warning{color:var(--bad)}
 .skill-hit-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}#panel-skills .summary-tile strong{font-size:22px}#panel-skills .summary-tile{min-width:0;overflow-wrap:anywhere}@media(max-width:720px){.skill-hit-list{grid-template-columns:1fr}}
 .optimizer-bounds input{width:76px}.optimizer-bounds select{width:82px}.optimizer-bounds th{min-width:52px}#weapon-optimizer{min-width:0}#optimizer-status{white-space:pre-line;overflow-wrap:anywhere}#optimizer-casting-fields label{min-width:0}#optimizer-result th,#optimizer-result td{white-space:normal;overflow-wrap:anywhere}
+
+.edit-weapon{margin:16px 0;padding:12px;background:#182219;border-radius:8px}.edit-weapon select{width:100%;min-width:0}
+.stat-track,.load-track{display:block;position:relative;background:#303a32;height:6px;border-radius:4px;overflow:hidden}
+.stat-track i,.load-track i{display:block;height:100%}
+#live-change{display:flex;justify-content:space-around;gap:8px;background:#20291f;border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:12px;font-variant-numeric:tabular-nums}
+#live-change small,#live-change b{display:block}#live-change b{color:var(--gold)}
+.load-track{margin:8px 0 4px;height:10px}.load-track i{background:#97af91}.load-track:before,.load-track:after{content:"";position:absolute;top:0;bottom:0;width:2px;background:#f3d99c;left:30%}.load-track:after{left:70%}
+.save-radar{flex:0 0 80px;width:80px;height:80px;color:var(--gold)}
+@media(max-width:720px){body:has(#build-controls[open]):not(.has-compare) #live-change{position:fixed;bottom:env(safe-area-inset-bottom);left:6px;right:6px;margin:0;z-index:9}body:has(#build-controls[open]) .wrap{padding-bottom:100px}.save-card{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -32,12 +41,14 @@
 <details class="sidebar panel" id="build-controls" open>
 <summary><strong>能力値と計算条件</strong><span class="chip" id="level-chip">Lv.150</span></summary>
 <div class="stack" style="margin-top:16px"><label>素性<select id="class-select"></select></label><button id="apply-class" class="small">素性の初期能力値に戻す</button></div>
+<div class="stack edit-weapon"><label>右手1の武器<select id="edit-weapon"></select></label><label class="check"><input id="two-hand" type="checkbox">武器を両手持ちで比較</label><small id="edit-requirements"></small></div>
+<div class="overview-heading"><strong>能力値の配分</strong><button class="small" id="pin-build">現在値を比較基準にする</button></div>
 <div id="stat-fields" class="stat-grid"></div>
 <p class="stat-help muted" id="class-warning"></p>
 <label style="margin-top:12px">目標レベル（任意）<input id="target-level" type="number" min="1" max="713" inputmode="numeric" placeholder="例：150"></label>
 <p id="level-budget" class="field-note" role="status"></p>
 <div class="divider"></div>
-<div class="stack"><label>強化段階<select id="upgrade-mode"><option value="max">各装備の最大強化で比較</option><option value="custom">強化段階を指定</option></select></label><div class="grid2" id="upgrade-fields" hidden><label>通常強化<input id="normal-upgrade" type="number" min="0" max="25" value="25"></label><label>喪色強化<input id="somber-upgrade" type="number" min="0" max="10" value="10"></label></div><label class="check"><input id="two-hand" type="checkbox">武器を両手持ちで比較</label><small>対の武器には筋力1.5倍を適用しません。弓・バリスタは自動で両手扱い。</small></div>
+<div class="stack"><label>強化段階<select id="upgrade-mode"><option value="max">各装備の最大強化で比較</option><option value="custom">強化段階を指定</option></select></label><div class="grid2" id="upgrade-fields" hidden><label>通常強化<input id="normal-upgrade" type="number" min="0" max="25" value="25"></label><label>喪色強化<input id="somber-upgrade" type="number" min="0" max="10" value="10"></label></div><small>対の武器には筋力1.5倍を適用しません。弓・バリスタは自動で両手扱い。</small></div>
 <div class="divider"></div>
 <label class="check"><input id="in-shadow" type="checkbox">影の地での推定ダメージ</label>
 <label>影樹の加護<input id="scadu-level" type="number" min="0" max="20" value="0"></label>
@@ -47,6 +58,7 @@
 <div id="conflict-actions" class="stack" hidden><button id="reload-stored" class="small">別タブの内容を読み込む</button><button id="keep-current" class="small">このタブの内容を保存する</button></div>
 </details>
 <main>
+<div id="live-change" aria-label="比較基準との差" aria-live="polite"></div>
 <div class="summary-grid" id="build-summary"></div>
 <section id="build-overview" class="panel build-overview" aria-label="現在のビルド"></section>
 <div class="history-toolbar row" aria-label="ビルド操作履歴"><button id="undo-build" class="small" disabled>取り消す</button><button id="redo-build" class="small" disabled>やり直す</button><small id="history-status" role="status">直近20操作を戻せます</small></div>
