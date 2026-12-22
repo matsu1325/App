@@ -18,7 +18,7 @@
 @media(max-width:720px){.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.stat-input button{display:block;min-width:44px;min-height:44px}.stat-input input{min-height:44px}.overview-weapons{grid-template-columns:1fr}.compare-bar-items button{max-width:210px}.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .history-toolbar{margin:0 0 18px}.history-toolbar small{font-size:11px}.favorite-button{margin-top:6px}.favorite-button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}.spell-component{margin-top:12px}.spell-component select{width:100%;max-width:100%}.build-ab{margin-top:24px}.ab-table td{white-space:normal;overflow-wrap:anywhere;min-width:85px}.ab-table th{white-space:normal;min-width:85px}.ab-table .ab-changed{background:#d9ba7810}.ab-table .ab-changed td:last-child{color:var(--gold)}#equip-targets small{margin-top:5px}#equip-targets .badge{white-space:normal}.overview-warning{color:var(--bad)}
-.skill-hit-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}#panel-skills .summary-tile strong{font-size:22px}#panel-skills .summary-tile{min-width:0;overflow-wrap:anywhere}@media(max-width:720px){.skill-hit-list{grid-template-columns:1fr}}
+.skill-hit-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}#panel-skills .summary-tile strong{font-size:22px}#panel-skills .summary-tile{min-width:0;overflow-wrap:anywhere}@media(max-width:720px){.skill-hit-list,#panel-skills .skill-actions{grid-template-columns:minmax(0,1fr)}#panel-skills .skill-actions .actions{margin-top:0}#panel-skills .skill-actions button{flex:1 1 140px}}
 .optimizer-bounds input{width:76px}.optimizer-bounds select{width:82px}.optimizer-bounds th{min-width:52px}#weapon-optimizer{min-width:0}#optimizer-status{white-space:pre-line;overflow-wrap:anywhere}#optimizer-casting-fields label{min-width:0}#optimizer-result th,#optimizer-result td{white-space:normal;overflow-wrap:anywhere}
 
 .edit-weapon{margin:16px 0;padding:12px;background:#182219;border-radius:8px}.edit-weapon select{width:100%;min-width:0}
@@ -79,13 +79,14 @@
 <p id="skill-count" class="count"></p><p id="skill-coverage" class="field-note"></p>
 <div class="grid2"><label>戦技名で絞る<input id="skill-search" type="search" placeholder="例：居合 / Lion" autocomplete="off"></label><label>戦技<select id="skill-select"></select></label></div>
 <div class="grid2" style="margin-top:12px"><label>使用武器（適合表の候補）<select id="skill-weapon"></select></label><label>派生<select id="skill-affinity"></select></label></div>
-<div class="grid2" style="margin-top:12px"><label>動作・入力分岐<select id="skill-action"></select></label><div class="actions"><button id="skill-use-equipped">右手1の既定戦技を使う</button><button id="skill-for-enemy">対象敵を選ぶ</button></div></div>
-<label style="margin-top:12px">消費FPが未確定の動作：FPを指定（任意の仮定）<input id="skill-fp-override" type="number" min="0" max="999" placeholder="空欄は未計算"></label>
+<div class="grid2 skill-actions" style="margin-top:12px"><label>動作・入力分岐<select id="skill-action"></select><span id="skill-action-detail" class="field-note" style="overflow-wrap:anywhere"></span></label><div class="actions"><button id="skill-use-equipped">右手1の既定戦技を使う</button><button id="skill-for-enemy">対象敵を選ぶ</button></div></div>
+<label style="margin-top:12px">消費FPを仮定する（入力未確定の動作のみ）<input id="skill-fp-override" type="number" min="0" max="999" placeholder="空欄は未計算"></label>
+<button type="button" id="skill-suggest-fp" hidden></button>
 <p id="skill-costs" class="field-note" style="margin-top:12px"></p><p id="skill-conditions" class="field-note"></p>
-<div class="notice">武器攻撃はAR × 属性別倍率で計算し、防御・カット率を判定ごとに適用します。選択した判定はそれぞれ1回命中する仮定です。始動・追撃は別動作。FPなしの分岐は残りFP0のモデルです。飛び道具の独自補正、条件付きバフ、状態異常の発症、PvPは未対応。実機ダメージと1.17.1差分は未検証です。</div>
+<div class="notice">武器攻撃はAR × 属性別倍率で計算し、防御・カット率を判定ごとに適用します。選択した判定はそれぞれ1回命中する仮定です。始動・追撃は別動作。FP不足時は残量と消費を区別し、効率を表示しません。飛び道具の独自補正、条件付きバフ、状態異常の発症、PvPは未対応。基準版は1.17。以降の版との差分と実機ダメージは未検証です。</div>
 <div class="summary-grid"><div class="summary-tile"><small>選択判定の推定合計</small><strong id="skill-total">未計算</strong></div><div class="summary-tile"><small>防御前威力</small><strong id="skill-power">未計算</strong></div><div class="summary-tile"><small id="skill-fp-label">選択動作の基礎FP</small><strong id="skill-fp">未計算</strong></div><div class="summary-tile"><small>推定ダメージ / FP</small><strong id="skill-efficiency">未計算</strong></div></div>
 <p id="skill-status" class="notice" role="status"></p><div id="skill-hits"></div>
-<p class="field-note">FP効率は入力コストが分かり、動作の全判定を計算できる場合のみ表示します。装着の個別例外と入力選択は資料ベースの候補です。戦技DPSは反復周期の検証待ちです。</p>
+<p class="field-note">FP効率は基礎FPまたは仮定FPが正で、全判定の合計を出せるときに表示します。装着の個別例外と入力選択は資料ベースの候補です。戦技DPSは反復周期の検証待ちです。</p>
 <details class="panel" style="margin-top:16px"><summary>追加効果と計算の根拠</summary><div id="skill-effects" style="margin-top:12px"></div><p id="skill-evidence" class="english"></p><p class="field-note">装備や戦技の条件付き攻撃倍率は自動適用しません。手動倍率は防御前攻撃力に掛かります。最終ダメージへのバフ倍率とは区別してください。</p></details>
 </section>
 <section id="panel-spells" role="tabpanel" aria-labelledby="tab-spells" hidden>

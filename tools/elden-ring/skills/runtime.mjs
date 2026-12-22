@@ -25,7 +25,7 @@ export function buildSkillRuntime(root){
   const data=JSON.parse(raw);
   const index=fs.readFileSync(path.join(root,'data/elden-ring-skills/all/index.json'));
   const weapons=JSON.parse(fs.readFileSync(path.join(root,'data/elden-ring-payload.json')));
-  if(data.schema!==1||data.contract_revision!==2||data.source_index_sha256!==digest(index)||data.weapon_payload_sha256!==weapons.sha256)
+  if(data.schema!==1||data.contract_revision!==3||data.source_index_sha256!==digest(index)||data.weapon_payload_sha256!==weapons.sha256)
     throw Error('Skill runtime belongs to a different source snapshot');
   return payload;
 }

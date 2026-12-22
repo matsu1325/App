@@ -48,7 +48,7 @@ for r in table('misc-effects','Effects - ScadutreeRevered')['rows']:
     c=r['cells']
     if isinstance(c.get('B'),int) and isinstance(c.get('C'),(int,float)):
         scadu[str(c['B'])]={'attack':c['C'],'remaining':c['F']}
-mount_keys=['Dagger','SwordNormal','SwordLarge','SwordGigantic','SaberNormal','SaberLarge','katana','SwordDoubleEdge','SwordPierce','RapierHeavy','AxeNormal','AxeLarge','HammerNormal','HammerLarge','Flail','SpearNormal','SpearLarge','SpearAxe','Sickle','Knuckle','Claw','Whip','AxhammerLarge','BowSmall','BowNormal','BowLarge','ClossBow','Ballista','Staff','Sorcery','Talisman','ShieldSmall','ShieldNormal','ShieldLarge','Torch','HandToHand','PerfumeBottle','ThrustingShield','ThrowingWeapon','ReverseHandSword','LightGreatsword','GreatKatana','BeastClaw']
+mount_keys=['Dagger','SwordNormal','SwordLarge','SwordGigantic','SaberNormal','SaberLarge','katana','SwordDoubleEdge','SwordPierce','RapierHeavy','AxeNormal','AxeLarge','HammerNormal','HammerLarge','Flail','SpearNormal','SpearHeavy','SpearAxe','Sickle','Knuckle','Claw','Whip','AxhammerLarge','BowSmall','BowNormal','BowLarge','ClossBow','Ballista','Staff','Sorcery','Talisman','ShieldSmall','ShieldNormal','ShieldLarge','Torch','HandToHand','PerfumeBottle','ThrustingShield','ThrowingWeapon','ReverseHandSword','LightGreatsword','GreatKatana','BeastClaw']
 mount_ids=[1,3,5,7,9,11,13,14,15,16,17,19,21,23,24,25,28,29,31,35,37,39,41,50,51,53,55,56,57,59,61,65,67,69,87,88,89,90,91,92,93,94,95]
 ashes=[]
 for a in read('normalized/ashes-of-war.json'):

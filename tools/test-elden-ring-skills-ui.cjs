@@ -15,7 +15,7 @@ let server,browser;
  assert.ok(Number((await page.locator('#skill-total').textContent()).replace(/,/g,''))>0);
  assert.equal(await page.locator('#skill-fp').textContent(),'20');
  await page.locator('#skill-select').selectOption('114');await page.locator('#skill-weapon').selectOption('weapon:9000000');
- await page.locator('#skill-action').selectOption('114:a614_040060');assert.equal(await page.locator('#skill-fp').textContent(),'10');
+ assert.equal(await page.locator('#skill-action').inputValue(),'114:a614_040060');assert.equal(await page.locator('#skill-fp').textContent(),'10');
  const light=Number((await page.locator('#skill-total').textContent()).replace(/,/g,''));
  await page.locator('#skill-action').selectOption('114:a614_040070');assert.equal(await page.locator('#skill-fp').textContent(),'15');
  assert.ok(Number((await page.locator('#skill-total').textContent()).replace(/,/g,''))>light);
@@ -56,12 +56,16 @@ let server,browser;
  assert.deepEqual(await other.evaluate(()=>window.ERApp.getState().skillSimulation),build.skillSimulation);
  // Audit regressions: every catalog entry remains selectable with weapon/action evidence.
  const catalog=await page.evaluate(()=>{
-  const ids=Object.keys(ERApp.engine.skillData.skills),missing=[];
+  const ids=Object.keys(ERApp.engine.skillData.skills),missing=[];let actions=0;
   for(const id of ids){const el=document.getElementById('skill-select');el.value=id;el.dispatchEvent(new Event('change',{bubbles:true}));
-   const choice=ERApp.getState().skillSimulation;if(!choice.variantId||!choice.actionId)missing.push(id);
+   const choice=ERApp.getState().skillSimulation;const options=Array.from(document.getElementById('skill-action').options);
+   const expected=ERApp.engine.skillData.skills[id].actions;
+   if(!choice.variantId||!choice.actionId||new Set(options.map(o=>o.text)).size!==expected.length||
+     !expected.every(value=>options.some(o=>o.value===value)))missing.push(id);
+   actions+=options.length;
   }
-  return {count:ids.length,missing};
- });assert.equal(catalog.count,267);assert.deepEqual(catalog.missing,[]);
+  return {count:ids.length,missing,actions};
+ });assert.equal(catalog.count,267);assert.equal(catalog.actions,1665);assert.deepEqual(catalog.missing,[]);
  for(const id of ['404','405','406','4040','4050','4210']){
   await page.locator('#skill-select').selectOption(id);assert.ok(await page.locator('#skill-weapon option').count()>0);
   assert.notEqual(await page.locator('#skill-weapon').inputValue(),'');assert.equal(await page.locator('#skill-total').textContent(),'未計算');
@@ -86,6 +90,29 @@ let server,browser;
  await page.reload();await page.waitForFunction(()=>window.ERApp);await page.locator('#tab-skills').click();
  assert.equal(await page.locator('#skill-fp-override').inputValue(),'');
  assert.ok((await page.locator('#skill-coverage').textContent()).includes('入力と基礎FP'));
+ // FP assumptions, ambiguous components, overlapping windows and reference-only motions.
+ const choose=id=>page.locator('#skill-select').selectOption(String(id));
+ const action=id=>page.locator('#skill-action').selectOption(id);
+ const value=id=>page.locator('#skill-'+id).textContent();
+ await choose(102);assert.equal(await value('fp'),'未計算');
+ await page.locator('#skill-suggest-fp').click();assert.equal(await value('fp'),'16');assert.match(await value('fp-label'),/仮定/);
+ await action('102:a602_040005');assert.equal(await page.locator('#skill-fp-override').isDisabled(),true);
+ assert.equal(await page.locator('#skill-suggest-fp').isVisible(),false);assert.equal(await value('efficiency'),'未計算');
+ assert.match(await value('fp-label'),/FP不足/);
+ await choose(702);await action('702:a752_040035');assert.equal(await value('total'),'未計算');assert.match(await value('hits'),/弾ID 未接続/);
+ await choose(1177);await action('1177:a777_040020');assert.equal(await value('total'),'未計算');assert.match(await value('status'),/独立して命中/);
+ await page.locator('[data-skill-hit="0"]').uncheck();assert.notEqual(await value('total'),'未計算');
+ await choose(218);await page.locator('#skill-weapon').selectOption('weapon:1000000');
+ assert.match(await value('action'),/040006[^·]* · [^·]+ · .*140%/);assert.match(await value('action'),/040007.*155%/);
+ await choose(207);await page.setViewportSize({width:390,height:844});
+ const candidates=page.locator('#skill-hits article').nth(3).locator('details');
+ await candidates.locator('summary').click();const rows=await candidates.locator('li').allTextContents();
+ assert.ok(rows.some(x=>/固定 .*炎 0 /.test(x))&&rows.some(x=>/固定 .*炎 40 /.test(x)));
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ await choose(1018);await action('1018:a835_040000');assert.match(await value('status'),/別の戦技/);assert.equal(await value('total'),'未計算');
+ assert.equal(await page.locator('#skill-fp-override').isDisabled(),true);
+ await page.reload();await page.waitForFunction(()=>window.ERApp);await page.locator('#tab-skills').click();
+ assert.equal(await page.locator('#skill-action').inputValue(),'1018:a835_040000');
  // The HTML and embedded compressed skill data also work without a network connection.
  const standalone=await browser.newContext();await standalone.setOffline(true);const offline=await standalone.newPage();
  await offline.route('http://offline.test/skills.html',r=>r.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(root,'apps/elden-ring-build-helper.html'),'utf8')}));
