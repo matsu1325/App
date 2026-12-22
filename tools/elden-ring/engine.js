@@ -150,18 +150,46 @@
     function skillActions(skillId,variantId){
       const v=catalogs.variants.get(variantId),skill=skillData.skills[skillId];
       if(!v||!skill?.legal_variants.includes(variantId))return [];
-      const all=skill.actions.map(id=>skillData.actions[id]),matching=all.filter(a=>a.weapon_ids?
-        !a.weapon_ids.length||a.weapon_ids.includes(v.weapon_id):a.windows.some(w=>w.bindings[v.weapon_id]));
-      // Keep source actions inspectable even when a default weapon has no verified animation binding.
-      return matching.length?matching:all;
+      // Keep every source action accessible for inspection, including same-name sections.
+      return skill.actions.map(id=>skillData.actions[id]);
+    }
+    function skillModel(action,weaponId){
+      return Number(action.weapon_models[action.weapon_ids.indexOf(weaponId)]||0);
+    }
+    function skillReferenceOnly(action,weaponId){
+      return action.calculation_blocker==='other_skill_section'||!action.weapon_ids.includes(weaponId);
+    }
+    function skillAllowsManualFp(action,weaponId){
+      return !!action&&action.fp===null&&action.fp_branch!=='insufficient_fp'&&!skillReferenceOnly(action,weaponId);
+    }
+    function preferredAction(actions,weaponId){
+      const rank=a=>a.calculation_blocker==='other_skill_section'?-4:a.fp_branch==='insufficient_fp'?-3:
+        skillReferenceOnly(a,weaponId)?-2:
+        skillModel(a,weaponId)*4+(a.fp>0?2:0)+(a.windows.length&&!a.calculation_blocker?1:0);
+      return actions.reduce((best,a)=>!best||rank(a)>rank(best)?a:best,null);
     }
     function validateSkillSettings(input){
       const ids=Object.keys(skillData.skills),fallback=skillData.skills[100]?100:Number(ids[0]);
       const skillId=Number.isInteger(input?.skillId)&&skillData.skills[input.skillId]?input.skillId:fallback;
       if(!finite(skillId))return {skillId:null,variantId:'',actionId:'',selectedWindows:null,fpOverride:null};
-      const variants=skillVariants(skillId),variantId=variants.some(v=>v.id===input?.variantId)?input.variantId:
-        variants.find(v=>v.weapon_id==='weapon:2000000'&&v.affinity_id===0)?.id||variants[0]?.id||'';
-      const actions=skillActions(skillId,variantId),action=actions.find(a=>a.id===input?.actionId)||actions[0];
+      const variants=skillVariants(skillId),requested=catalogs.variants.get(input?.variantId);
+      let variant=variants.find(v=>v.id===requested?.id)||variants.find(v=>v.weapon_id===requested?.weapon_id&&v.affinity_id===0);
+      const actions=skillData.skills[skillId].actions.map(id=>skillData.actions[id]);
+      const saved=actions.find(a=>a.id===input?.actionId);
+      if(!variant){
+        // Prefer a usable normal model. Keep the standard Longsword for equivalent choices.
+        variant=variants.find(v=>v.weapon_id==='weapon:2000000'&&v.affinity_id===0)||variants[0];
+        const candidates=saved?[saved]:actions.filter(a=>a.fp_branch!=='insufficient_fp');
+        const score=v=>Math.max(-1,...candidates.map(a=>skillReferenceOnly(a,v.weapon_id)?-1:skillModel(a,v.weapon_id)));
+        let best=variant?score(variant):0;
+        for(const v of variants){
+          if(best===2)break;
+          if(v.affinity_id>0)continue;
+          const value=score(v);
+          if(value>best){best=value;variant=v;}
+        }
+      }
+      const variantId=variant?.id||'',action=saved||preferredAction(actions,variant?.weapon_id);
       let selectedWindows=null;
       if(action&&input?.actionId===action.id&&Array.isArray(input?.selectedWindows)){
         if(input.selectedWindows.length>action.windows.length||input.selectedWindows.some(i=>!Number.isInteger(i)||!action.windows.some(w=>w.index===i)))
@@ -170,7 +198,7 @@
       }
       let fpOverride=input?.fpOverride??null;
       if(fpOverride!==null&&(!Number.isInteger(fpOverride)||fpOverride<0||fpOverride>999))throw Error('戦技のFPは0〜999の整数にしてください');
-      if(input?.actionId!==action?.id)fpOverride=null;
+      if(input?.actionId!==action?.id||!skillAllowsManualFp(action,variant?.weapon_id))fpOverride=null;
       return {skillId,variantId,actionId:action?.id||'',selectedWindows,fpOverride};
     }
     function selectSkillSettings(previous,patch){
@@ -186,9 +214,12 @@
       if(!v||!skill?.legal_variants.includes(v.id))return {...base,reasons:['incompatible_weapon']};
       if(!action||action.skill_id!==skill.id||!skill.actions.includes(action.id))return {...base,reasons:['no_action_model']};
       if(options.fpOverride!=null&&(!Number.isInteger(options.fpOverride)||options.fpOverride<0||options.fpOverride>999))return {...base,status:'error',reasons:['invalid_fp']};
-      const fp=action.fp??options.fpOverride??null,fpSource=action.fp!==null?'mapped':fp!==null?'manual':'unmapped';
-      Object.assign(base,{fp,fpSource,missingDependencies:action.missing_dependencies||[],warnings:action.source_blockers||[]});
-      if(action.weapon_ids?.length&&!action.weapon_ids.includes(v.weapon_id))return {...base,reasons:['action_weapon_unverified']};
+      Object.assign(base,{missingDependencies:action.missing_dependencies||[],warnings:action.source_blockers||[]});
+      if(action.calculation_blocker==='other_skill_section')return {...base,reasons:[action.calculation_blocker]};
+      if(action.weapon_ids.length&&!action.weapon_ids.includes(v.weapon_id))return {...base,reasons:['action_weapon_unverified']};
+      const shortage=action.fp_branch==='insufficient_fp';
+      const fp=skillReferenceOnly(action,v.weapon_id)?null:action.fp??(shortage?null:options.fpOverride??null);
+      base.fp=fp;base.fpSource=fp===null?'unmapped':action.fp!==null?'mapped':'manual';
       if(action.calculation_blocker)return {...base,reasons:[action.calculation_blocker]};
       if(!action.windows.length)return {...base,reasons:[action.kind==='support_action'?'support_action':action.kind==='attack_reference_missing'?'attack_reference_missing':'action_reference_missing']};
       if(action.weapon_ids&&!action.weapon_ids.length)return {...base,reasons:['action_weapon_unverified']};
@@ -205,7 +236,7 @@
           damage:null,power:null,mv:null,physical:null,attackId:null,reason:null};
         if(!hit.selected)return hit;
         const binding=window.bindings[v.weapon_id],component=skillData.components[binding?.ref];
-        hit.reason=window.reason||binding?.reason||(!component?'missing_binding':component.reason);
+        hit.reason=binding?.reason||window.reason||(!component?'missing_binding':component.reason);
         if(component)Object.assign(hit,{mv:component.mv,physical:component.physical,attackId:component.attack_id,flat:component.flat});
         if(hit.reason)return hit;
         if(component.mv.length!==5||component.mv.some(n=>!finite(n)||n<0)||component.flat.some(n=>n!==0)){
@@ -217,13 +248,17 @@
         if(!finite(damage)){hit.reason='enemy_data';return hit;}
         hit.damage=damage;hit.power=power.reduce((s,n)=>s+n,0);return hit;
       });
-      const active=hits.filter(h=>h.selected),known=active.filter(h=>finite(h.damage)),complete=known.length===active.length;
-      const modeledTotal=known.length?known.reduce((s,h)=>s+h.damage,0):null;
+      const active=hits.filter(h=>h.selected),known=active.filter(h=>finite(h.damage));
+      const conflicts=action.overlaps.filter(pair=>pair.every(i=>known.some(h=>h.index===i)));
+      const complete=!conflicts.length&&known.length===active.length;
+      const reasons=new Set(active.map(h=>h.reason).filter(Boolean));
+      if(conflicts.length)reasons.add('overlapping_hits');
+      const modeledTotal=known.length&&!conflicts.length?known.reduce((s,h)=>s+h.damage,0):null;
       const total=complete?modeledTotal:null;
       return {...base,status:complete?'model_only':known.length?'partial':'unsupported',total,modeledTotal,
         power:complete?known.reduce((s,h)=>s+h.power,0):null,
-        damagePerFp:complete&&selected.length===action.windows.length&&finite(fp)&&fp>0?total/fp:null,
-        hits,complete,reasons:[...new Set(active.map(h=>h.reason).filter(Boolean))],weapon:r};
+        damagePerFp:!shortage&&complete&&selected.length===action.windows.length&&finite(fp)&&fp>0?total/fp:null,
+        hits,complete,conflicts,reasons:[...reasons],weapon:r};
     }
     function spell(variant,catalystId,stats,settings) {
       const sp=catalogs.spells.get(variant.spell_id),cat=catalogs.variants.get(catalystId);
@@ -304,7 +339,7 @@
       if(input.optimizerSettings!==undefined)out.optimizerSettings=normalizeOptimizerSettings(input.optimizerSettings,out);
       out.compare=[...new Set(out.compare.filter(Boolean))];return out;
     }
-    return {normalizeOptimizerSettings,data,catalogs,decoded,weapon,spell,equipment,minimumClass,buildLevel,loadBudget,equipmentPreview,getUpgrade,defenseDamage,hitDamage,weaponDps,validateState,skillData,skillVariants,skillActions,skillSimulation,validateSkillSettings,selectSkillSettings};
+    return {normalizeOptimizerSettings,data,catalogs,decoded,weapon,spell,equipment,minimumClass,buildLevel,loadBudget,equipmentPreview,getUpgrade,defenseDamage,hitDamage,weaponDps,validateState,skillData,skillVariants,skillActions,skillModel,skillReferenceOnly,skillAllowsManualFp,skillSimulation,validateSkillSettings,selectSkillSettings};
   }
   const api={create,graph,ATTRS,STATS,TYPES,clamp};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;

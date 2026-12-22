@@ -19,6 +19,8 @@ const sourceSkills=read('skills'),sourceActions=read('actions'),variants=read('a
 const compatibility=read('compatibility'),animations=read('animations');
 const weaponPayload=JSON.parse(fs.readFileSync(path.join(root,'data/elden-ring-payload.json')));
 const weaponData=JSON.parse(gunzipSync(Buffer.from(weaponPayload.data,'base64')));
+// Category 28 uses SpearHeavy. The legacy payload read the unused SpearLarge flag.
+const greatSpearAshes=weaponData.ashes.filter(ash=>params['gem:'+ash.id.split(':')[1]]?.fields.canMountWep_SpearHeavy===1).map(ash=>ash.id);
 const names=new Map(weaponData.weapons.map(w=>[w.name_en,w]));
 const physical={Standard:'Phys',Strike:'Strike',Slash:'Slash',Pierce:'Pierce'};
 const types=['physical','magic','fire','lightning','holy'];
@@ -38,6 +40,8 @@ for(const [skill,section,light,heavy] of [[114,614,10,15],[115,615,6,8],[1178,77
 label(4150,882,'040000','始動 L2',20);label(4150,882,'040005','始動 L2（残りFP0）',0);
 label(4150,882,'040010','追撃部分（始動後）',10);label(4150,882,'040015','追撃部分（始動後・残りFP0）',0);
 
+// Reviewed L2 / No FP pairs. The positive cost remains a user choice, never a mapped input.
+const l2Suggestions=new Set([102,116,119,208,300,607,1007,1018,1021,1190,1191,2000,2001,4070,5210,5270,5310,5480]);
 const components={},actions={},skills={};
 const weaponIds=new Map(weaponData.variants.map(v=>[v.id,v.weapon_id]));
 const knownSupport=new Set([301,600,601,602,603,604,605,606,650,651,654,700,701,800,801,802,1008,1010,1042,1053,1182,1197]);
@@ -77,24 +81,28 @@ for(const source of Object.values(sourceSkills)){
   const defaults=new Set(source.availability.default_weapon_ids);
   const compatible=new Set(source.availability.compatibility_variant_ids);
   const ashes=weaponData.ashes.filter(a=>a.skill_id===source.skill_id);
-  const users=new Set(source.actions.flatMap(id=>animations[sourceActions[id].animation_id].users
+  const ownSection=id=>sourceActions[id].animation_id.startsWith(source.nominal_animation_section+'_');
+  const users=new Set(source.actions.filter(ownSection).flatMap(id=>animations[sourceActions[id].animation_id].users
     .filter(user=>user.type==='Weapon').map(user=>user.name)));
   const availabilityEvidence={};
   const legal=weaponData.variants.filter(v=>{
     const w=weaponData.weapons.find(w=>w.id===v.weapon_id);
     const paramId=w.game_id+(v.affinity_id<0?0:v.affinity_id*100);
-    let evidence=defaults.has(v.weapon_id)?'default_weapon':w.allow_ash_of_war===true&&compatible.has(paramId)?'reference_compatibility_sheet':null;
-    // The sheet omits DLC ashes. Cross-check raw category and affinity flags with actual animation users.
-    if(!evidence&&(!compatible.size||!compatibility[paramId])&&w.allow_ash_of_war===true&&users.has(w.name_en)){
-      const category=weaponData.regulation.weapons[v.source_regulation_index].weaponType;
-      // Non-infusible bows/perfume bottles can change ashes. Their -1 variant is the original affinity.
-      const affinity=v.affinity_id<0?0:v.affinity_id;
-      if(ashes.some(ash=>ash.types.includes(category)&&params['gem:'+ash.id.split(':')[1]]?.fields[
-        'configurableWepAttr'+String(affinity).padStart(2,'0')]===1))
-        evidence='raw_category_affinity_and_animation_user_candidate';
+    if(defaults.has(v.weapon_id)&&v.affinity_id<=0)return true;
+    const original=defaults.has(v.weapon_id);
+    // Some localized weapon names lack a changeability flag. Require a positive sheet match there.
+    if(w.allow_ash_of_war!==true&&!(original&&w.allow_ash_of_war==null&&compatible.has(paramId)))return false;
+    // Reapplying even the original skill to an infused weapon requires an installable ash.
+    const category=weaponData.regulation.weapons[v.source_regulation_index].weaponType;
+    const flag='configurableWepAttr'+String(Math.max(0,v.affinity_id)).padStart(2,'0');
+    const installable=ashes.some(ash=>(category===28?greatSpearAshes.includes(ash.id):ash.types.includes(category))&&params['gem:'+ash.id.split(':')[1]]?.fields[flag]===1);
+    if(compatible.has(paramId))return !original||installable;
+    // The sheet omits DLC ashes. Check both raw flags and the relevant animation users.
+    if((!compatible.size||!compatibility[paramId])&&(original||users.has(w.name_en))&&installable){
+      availabilityEvidence[v.id]=users.has(w.name_en)?'raw_category_affinity_and_animation_user_candidate':'raw_category_affinity_and_default_candidate';
+      return true;
     }
-    if(evidence==='raw_category_affinity_and_animation_user_candidate')availabilityEvidence[v.id]=evidence;
-    return !!evidence;
+    return false;
   }).map(v=>v.id);
   const ids=[];
   for(const aid of source.actions){
@@ -112,18 +120,27 @@ for(const source of Object.values(sourceSkills)){
         }
       }
       return {index:window.index,type:window.source_type,range:window.source_range,bindings,
-        reason:window.candidate_refs.length?null:'missing_binding'};
+        attack_index:window.source_params?.AttackIndex??null,
+        reason:!window.candidate_refs.length?'missing_binding':window.source_type==='Bullet'?'projectile_formula':null};
     });
+    const overlaps=[];
+    for(const [i,left] of windows.entries())for(const right of windows.slice(i+1)){
+      if(Math.max(left.range[0],right.range[0])<Math.min(left.range[1],right.range[1]))overlaps.push([left.index,right.index]);
+    }
     const mapped=curated[aid];
+    const suggestion=l2Suggestions.has(source.skill_id)&&ownSection(aid)&&aid.endsWith('_040000');
+    if(suggestion&&(mapped||a.fp_branch_label==='insufficient_fp'||sourceActions[aid.slice(0,-1)+'5']?.fp_branch_label!=='insufficient_fp'||!(source.costs.L2.fp>0)))
+      throw Error('L2 pair changed: '+aid);
     const actionWeapons=[...new Set(animations[a.animation_id].users.filter(user=>user.type==='Weapon')
       .map(user=>names.get(user.name)?.id).filter(Boolean))];
     const kind=a.windows.length?'attack_candidate':source.name_en==='Kick'?'attack_reference_missing':
       knownSupport.has(source.skill_id)?'support_action':'action_reference_missing';
     actions[aid]={id:aid,skill_id:source.skill_id,label:mapped?.label??a.source_label,
       source_label:a.source_label,fp:mapped?.fp??null,fp_branch:a.fp_branch_label,
-      cost_scope:mapped?.scope??'input_cost_unmapped',windows,weapon_ids:actionWeapons,kind,
+      cost_scope:mapped?.scope??'input_cost_unmapped',windows,overlaps,weapon_ids:actionWeapons,kind,
+      suggested_fp:suggestion?source.costs.L2.fp:null,
       missing_dependencies:a.missing_dependency_nodes,
-      calculation_blocker:a.missing_dependency_nodes.length?'missing_dependency':null,
+      calculation_blocker:!ownSection(aid)?'other_skill_section':a.missing_dependency_nodes.length?'missing_dependency':null,
       source_blockers:a.blockers,provenance:{animation_id:a.animation_id,source:'animations.json'}};
     ids.push(aid);
   }
@@ -141,25 +158,33 @@ for(const source of Object.values(sourceSkills)){
 }
 for(const skill of Object.values(skills)){
   const bases=[...new Set(skill.legal_variants.map(id=>weaponIds.get(id)))],reasons=new Set();
-  const counts={complete_actions:0,partial_actions:0,unmodeled_actions:0,actions_without_hit_data:0,mapped_fp_actions:0};
+  const counts={complete_actions:0,partial_actions:0,unmodeled_actions:0,
+    shortage_complete:0,shortage_partial:0,shortage_unmodeled:0,
+    actions_without_hit_data:0,mapped_fp_actions:0,complete_with_positive_fp:0,suggested_fp_actions:0};
   for(const id of skill.actions){
-    const a=actions[id];let best=0;
+    const a=actions[id],shortage=a.fp_branch==='insufficient_fp';
     if(a.fp!==null)counts.mapped_fp_actions++;
+    if(a.suggested_fp)counts.suggested_fp_actions++;
     if(!a.windows.length){counts.actions_without_hit_data++;reasons.add(a.kind);}
-    if(!a.weapon_ids.length||!bases.some(wid=>a.weapon_ids.includes(wid)))reasons.add('action_weapon_unverified');
-    if(a.fp===null)reasons.add('input_cost_unmapped');
+    if(!bases.some(wid=>a.weapon_ids.includes(wid)))reasons.add('action_weapon_unverified');
+    if(a.fp===null)reasons.add(shortage?'shortage_cost_unknown':'input_cost_unmapped');
     if(a.calculation_blocker)reasons.add(a.calculation_blocker);
-    for(const wid of bases){
-      if(!a.weapon_ids.includes(wid)||!a.windows.length||a.calculation_blocker)continue;
-      const modeled=a.windows.filter(window=>{
+    // Parallel to weapon_ids. 0 = no estimates, 1 = individual hits only, 2 = full action.
+    a.weapon_models=a.weapon_ids.map(wid=>{
+      if(!bases.includes(wid)||!a.windows.length||a.calculation_blocker)return 0;
+      const known=new Set();
+      for(const window of a.windows){
         const b=window.bindings[wid],c=components[b?.ref];
-        const reason=window.reason||b?.reason||(!c?'missing_binding':c.reason);
-        if(reason)reasons.add(reason);
-        return !reason;
-      }).length;
-      best=Math.max(best,modeled===a.windows.length?2:modeled?1:0);
-    }
-    if(best===2)counts.complete_actions++;else if(best===1)counts.partial_actions++;else counts.unmodeled_actions++;
+        const reason=b?.reason||window.reason||(!c?'missing_binding':c.reason);
+        if(reason)reasons.add(reason);else known.add(window.index);
+      }
+      const conflict=a.overlaps.some(pair=>pair.every(i=>known.has(i)));
+      if(conflict)reasons.add('overlapping_hits');
+      return !known.size?0:!conflict&&known.size===a.windows.length?2:1;
+    }).join('');
+    const best=a.weapon_models.includes('2')?2:a.weapon_models.includes('1')?1:0;
+    if(!shortage&&best===2&&a.fp>0)counts.complete_with_positive_fp++;
+    counts[(shortage?['shortage_unmodeled','shortage_partial','shortage_complete']:['unmodeled_actions','partial_actions','complete_actions'])[best]]++;
   }
   skill.coverage={...counts,status:counts.complete_actions?'complete_action_candidate':counts.partial_actions?'partial_only':'unmodeled',reasons:[...reasons].sort()};
 }
@@ -171,9 +196,13 @@ const summary={catalog_rows:Object.keys(skills).length,action_candidates:Object.
   actions_without_hit_data:Object.values(actions).filter(a=>!a.windows.length).length,
   mapped_fp_actions:Object.values(actions).filter(a=>a.fp!==null).length,
   skills_without_legal_weapons:Object.values(skills).filter(s=>!s.legal_variants.length).length,
+  shortage_actions:Object.values(actions).filter(a=>a.fp_branch==='insufficient_fp').length,
+  skills_with_shortage_total:Object.values(skills).filter(s=>s.coverage.shortage_complete).length,
+  skills_with_positive_fp_total:Object.values(skills).filter(s=>s.coverage.complete_with_positive_fp).length,
+  suggested_fp_actions:Object.values(actions).filter(a=>a.suggested_fp).length,
   measured_skills:0};
 const runtime={schema:1,version:'1.17',verification:'conditional_weapon_mv_model',
-  contract_revision:2,
+  contract_revision:3,great_spear_ashes:greatSpearAshes,
   source_index_sha256:digest(indexBytes),weapon_payload_sha256:weaponPayload.sha256,summary,skills,actions,components};
 const raw=Buffer.from(JSON.stringify(runtime)),payload={encoding:'gzip-base64',sha256:digest(raw),raw_bytes:raw.length,
   data:gzipSync(raw,{level:9,mtime:0}).toString('base64')};
@@ -187,9 +216,9 @@ for(let offset=0;offset<payload.data.length;offset+=96000){
 }
 const {data,...header}=payload;
 const csvValue=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
-const columns=['skill_id','name_ja','name_en','kind','status','weapon_variants','actions','complete_actions','partial_actions','unmodeled_actions','actions_without_hit_data','mapped_fp_actions','missing_dependencies','reasons','version','measured'];
+const columns=['skill_id','name_ja','name_en','kind','status','weapon_variants','actions','complete_actions','partial_actions','unmodeled_actions','shortage_complete','shortage_partial','shortage_unmodeled','actions_without_hit_data','mapped_fp_actions','complete_with_positive_fp','suggested_fp_actions','missing_dependencies','reasons','version','measured'];
 const csv=Object.values(skills).map(s=>[s.id,s.name_ja,s.name_en,s.kind,s.coverage.status,s.legal_variants.length,s.actions.length,
-  ...['complete_actions','partial_actions','unmodeled_actions','actions_without_hit_data','mapped_fp_actions'].map(k=>s.coverage[k]),
+  ...['complete_actions','partial_actions','unmodeled_actions','shortage_complete','shortage_partial','shortage_unmodeled','actions_without_hit_data','mapped_fp_actions','complete_with_positive_fp','suggested_fp_actions'].map(k=>s.coverage[k]),
   s.missing_dependencies.join(';'),s.coverage.reasons.join(';'),'1.17',false].map(csvValue).join(','));
 const coverageBytes=Buffer.from([columns.join(','),...csv].join('\n')+'\n');
 fs.writeFileSync(path.join(root,'data/elden-ring-skills/simulator-coverage.csv'),coverageBytes);

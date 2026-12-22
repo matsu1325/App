@@ -95,28 +95,99 @@ const audit=JSON.parse(fs.readFileSync(path.join(root,'data/elden-ring-skills/al
 assert.equal(Object.keys(runtime.skills).length,audit.counts.player_linked_candidates);
 assert.equal(Object.keys(runtime.actions).length,audit.counts.skill_animation_actions);
 const csv=fs.readFileSync(path.join(root,'data/elden-ring-skills/simulator-coverage.csv'),'utf8').trim().split('\n');
-assert.equal(csv.length,268);assert.deepEqual(new Set(csv.slice(1).map(line=>Number(line.match(/^"(\d+)"/)[1]))),new Set(Object.values(runtime.skills).map(s=>s.id)));
-let pairs=0;const statuses={complete_action_candidate:0,partial_only:0,unmodeled:0};
-const high={vig:99,mnd:99,end:99,str:99,dex:99,int:99,fai:99,arc:99};
-for(const skill of Object.values(runtime.skills)){
- assert.ok(skill.legal_variants.length,`no weapon candidates for ${skill.id}`);assert.ok(skill.actions.length);
- const bases=[...new Map(e.skillVariants(skill.id).map(v=>[v.weapon_id,v])).values()],counts={complete_actions:0,partial_actions:0,unmodeled_actions:0};
- for(const id of skill.actions){
-  const a=runtime.actions[id];assert.equal(a.skill_id,skill.id);let best=0;
-  for(const v of bases){
-   if(!e.skillActions(skill.id,v.id).some(a=>a.id===id))continue;
-   const out=e.skillSimulation(v,high,{skillId:skill.id,actionId:id,enemy});pairs++;
-   if(out.status==='model_only'){assert.ok(out.total>0);assert.equal(out.hits.length,a.windows.length);best=2;}
-   else if(out.status==='partial')best=Math.max(best,1);
-   else assert.equal(out.total,null);
-   if(a.calculation_blocker){assert.equal(out.modeledTotal,null);assert.ok(out.reasons.includes(a.calculation_blocker));}
-  }
-  counts[best===2?'complete_actions':best===1?'partial_actions':'unmodeled_actions']++;
- }
- for(const [key,value] of Object.entries(counts))assert.equal(skill.coverage[key],value,`${skill.id} ${key}`);
- const status=counts.complete_actions?'complete_action_candidate':counts.partial_actions?'partial_only':'unmodeled';
- assert.equal(skill.coverage.status,status);statuses[status]++;
+assert.equal(csv.length,268);
+assert.equal(csv[0],'skill_id,name_ja,name_en,kind,status,weapon_variants,actions,complete_actions,partial_actions,unmodeled_actions,shortage_complete,shortage_partial,shortage_unmodeled,actions_without_hit_data,mapped_fp_actions,complete_with_positive_fp,suggested_fp_actions,missing_dependencies,reasons,version,measured');
+assert.equal(e.validateSkillSettings({skillId:114}).actionId,'114:a614_040060');
+assert.equal(e.validateSkillSettings({skillId:114,variantId:uchi,actionId:'114:a614_040050'}).actionId,'114:a614_040050');
+assert.equal(runtime.actions['102:a602_040000'].suggested_fp,16);
+assert.equal(runtime.actions['102:a602_040005'].suggested_fp,null);
+const shield='weapon:30000000:0:base';
+for(const actionId of ['702:a752_040035','702:a752_040045']){
+ const blocked=sim(702,actionId,shield,{fpOverride:12});
+ assert.equal(blocked.total,null);assert.equal(blocked.fp,null);assert.equal(blocked.damagePerFp,null);
+ assert.equal(blocked.hits.length,2);assert.ok(blocked.hits.every(h=>h.type==='Bullet'&&h.reason==='projectile_formula'));
+ assert.equal(e.validateSkillSettings({skillId:702,variantId:shield,actionId,fpOverride:12}).fpOverride,null);
 }
-assert.equal(statuses.complete_action_candidate,runtime.summary.skills_with_complete_action);
-assert.equal(statuses.partial_only,runtime.summary.skills_partial_only);assert.equal(statuses.unmodeled,runtime.summary.skills_unmodeled);
-console.log(`PASS: skill constants, defense, FP scope, fixed affinity ashes, missing dependencies/grabs, all 267 coverage rows and ${pairs} action/weapon models; ${checked} simple components`);
+const corpse='1177:a777_040020',rivers='weapon:9040000:-1:base';
+for(const scope of ['raw','enemy']){
+ const x=sim(1177,corpse,rivers,{scope,fpOverride:10});
+ assert.deepEqual(x.conflicts,[[0,1]]);assert.ok(x.hits.every(h=>h.damage>0));
+ for(const key of ['total','modeledTotal','power','damagePerFp'])assert.equal(x[key],null);
+ const single=sim(1177,corpse,rivers,{scope,fpOverride:10,selectedWindows:[1]});
+ assert.equal(single.total,x.hits[1].damage);assert.equal(single.damagePerFp,null);
+}
+for(const [sid,base,max] of [[101,21100000,0],[101,21510000,0],[105,23120000,0],[125,13000000,0],[125,13010000,0],
+ [125,13040000,0],[303,30000000,0],[113,23000000,5],[221,10010000,5],[101,6020000,12],[105,17060000,12],[101,17510000,12]]){
+ for(let i=0;i<=12;i++)assert.equal(runtime.skills[sid].legal_variants.includes('weapon:'+base+':'+i+':base'),i<=max,sid+' / '+base+' / '+i);
+}
+assert.equal(e.validateSkillSettings({skillId:101,variantId:'weapon:21100000:2:base'}).variantId,'weapon:21100000:0:base');
+assert.ok(runtime.skills[102].legal_variants.includes('weapon:17510000:1:base'));
+assert.deepEqual(sim(1018,'1018:a835_040000','weapon:2080000:-1:base').reasons,['other_skill_section']);
+const high={vig:99,mnd:99,end:99,str:99,dex:99,int:99,fai:99,arc:99};
+let pairs=0,shortages=0,suggestions=0,shortageTotals=0,otherSections=0,conflicts=0;
+const statuses=[0,0,0],positive=[],seen=new Set();
+const quoted=x=>'"'+String(x??'').replace(/"/g,'""')+'"';
+for(const [row,skill] of Object.values(runtime.skills).entries()){
+ const variants=e.skillVariants(skill.id),actions=skill.actions.map(id=>runtime.actions[id]);
+ assert.ok(variants.length&&actions.length);assert.equal(variants.length,skill.legal_variants.length);
+ const main=[0,0,0],low=[0,0,0],reasons=new Set(),bestByWeapon=new Map();
+ let positiveActions=0;
+ for(const a of actions){
+  assert.equal(a.skill_id,skill.id);let best=0;
+  const shortage=a.fp_branch==='insufficient_fp';
+  if(shortage)shortages++;
+  if(a.suggested_fp){suggestions++;assert.equal(a.fp,null);assert.equal(a.suggested_fp,skill.costs.L2);assert.ok(!shortage);}
+  if(a.calculation_blocker==='other_skill_section')otherSections++;
+  if(a.calculation_blocker)reasons.add(a.calculation_blocker);
+  if(!a.windows.length)reasons.add(a.kind);
+  if(a.fp===null)reasons.add(shortage?'shortage_cost_unknown':'input_cost_unmapped');
+  if(!variants.some(v=>a.weapon_ids.includes(v.weapon_id)))reasons.add('action_weapon_unverified');
+  for(const v of variants){
+   const out=e.skillSimulation(v,high,{skillId:skill.id,actionId:a.id,enemy,fpOverride:shortage?12:null});pairs++;
+   const score=out.status==='model_only'?2:out.status==='partial'?1:0;
+   assert.equal(score,e.skillModel(a,v.weapon_id),a.id+' / '+v.id);
+   if(shortage){assert.equal(out.damagePerFp,null);assert.ok(out.fp===null||out.fp===0);}
+   else bestByWeapon.set(v.weapon_id,Math.max(bestByWeapon.get(v.weapon_id)||0,score));
+   if(a.calculation_blocker||!a.weapon_ids.includes(v.weapon_id))assert.equal(out.modeledTotal,null);
+   if(!a.weapon_ids.includes(v.weapon_id))assert.equal(out.fp,null);
+   if(score===2){assert.ok(out.total>0);assert.equal(out.hits.length,a.windows.length);}
+   else assert.equal(out.total,null);
+   const hits=out.hits.filter(h=>h.damage!==null);
+   for(const h of out.hits)if(h.reason)reasons.add(h.reason);
+   assert.ok(hits.every(h=>h.type!=='Bullet'));
+   if(hits.some(h=>hits.some(k=>k.index!==h.index&&h.range[0]<k.range[1]&&k.range[0]<h.range[1]&&
+     h.range[0]<h.range[1]&&k.range[0]<k.range[1]))){
+    conflicts++;reasons.add('overlapping_hits');assert.equal(out.modeledTotal,null);assert.equal(out.damagePerFp,null);
+   }
+   best=Math.max(best,score);
+  }
+  (shortage?low:main)[best]++;
+  if(!shortage&&best===2&&a.fp>0)positiveActions++;
+ }
+ const rank=main[2]?2:main[1]?1:0,status=['unmodeled','partial_only','complete_action_candidate'][rank];
+ statuses[rank]++;if(positiveActions)positive.push(skill.id);if(low[2])shortageTotals++;
+ const initial=e.validateSkillSettings({skillId:skill.id});
+ assert.equal(e.skillModel(runtime.actions[initial.actionId],e.catalogs.variants.get(initial.variantId).weapon_id),rank);
+ for(const v of new Map(variants.map(v=>[v.weapon_id,v])).values()){
+  const choice=e.validateSkillSettings({skillId:skill.id,variantId:v.id}),a=runtime.actions[choice.actionId];
+  assert.notEqual(a.fp_branch,'insufficient_fp');assert.notEqual(a.calculation_blocker,'other_skill_section');
+  assert.equal(e.skillModel(a,v.weapon_id),bestByWeapon.get(v.weapon_id)||0);
+  for(const item of e.skillActions(skill.id,v.id))seen.add(item.id);
+ }
+ const counts={complete_actions:main[2],partial_actions:main[1],unmodeled_actions:main[0],
+  shortage_complete:low[2],shortage_partial:low[1],shortage_unmodeled:low[0],
+  actions_without_hit_data:actions.filter(a=>!a.windows.length).length,mapped_fp_actions:actions.filter(a=>a.fp!==null).length,
+  complete_with_positive_fp:positiveActions,suggested_fp_actions:actions.filter(a=>a.suggested_fp).length};
+ const sorted=[...reasons].sort();
+ assert.deepEqual(skill.coverage,{...counts,status,reasons:sorted},'coverage '+skill.id);
+ assert.equal(csv[row+1],[skill.id,skill.name_ja,skill.name_en,skill.kind,status,variants.length,actions.length,
+  ...Object.values(counts),skill.missing_dependencies.join(';'),sorted.join(';'),'1.17',false].map(quoted).join(','));
+}
+assert.deepEqual(seen,new Set(Object.keys(runtime.actions)));
+assert.deepEqual(statuses,[138,57,72]);assert.deepEqual(positive,[100,101,114,115,4150]);
+assert.deepEqual([shortages,shortageTotals,suggestions,otherSections,pairs],[608,128,18,66,655228]);
+const summary=runtime.summary;
+assert.deepEqual([summary.skills_unmodeled,summary.skills_partial_only,summary.skills_with_complete_action],statuses);
+assert.deepEqual([summary.shortage_actions,summary.skills_with_shortage_total,summary.suggested_fp_actions,summary.skills_with_positive_fp_total],
+ [shortages,shortageTotals,suggestions,positive.length]);
+console.log('PASS: skill constants, FP branches, eligibility, all 267 CSV rows, '+seen.size+' actions, '+pairs+' action/variant pairs, '+conflicts+' overlapping combinations');
