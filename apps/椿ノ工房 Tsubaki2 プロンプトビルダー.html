@@ -16698,7 +16698,8 @@ input[type="range"]::-webkit-slider-thumb {
     <details class="t3-details" open><summary>人物・動作・背景を具体的にする</summary>
       <label class="lbl" for="t3-appearance">外見・人物の配置</label><textarea id="t3-appearance" rows="2" placeholder="例: On the left, she has short black hair and brown eyes."></textarea><button class="btn small" data-t3-dict="appearance" data-target="t3-appearance">外見辞書</button>
       <label class="lbl" for="t3-outfit">衣装・小物</label><textarea id="t3-outfit" rows="2" placeholder="例: She wears a green coat and carries a small leather bag."></textarea>
-      <label class="lbl" for="t3-pose">ポーズ・表情・動作</label><textarea id="t3-pose" rows="2" placeholder="例: She sits sideways, looks over her shoulder and gives a surprised smile."></textarea><button class="btn small" data-t3-dict="action" data-target="t3-pose">動作辞書</button>
+      <label class="lbl" for="t3-pose">ポーズ・動作</label><textarea id="t3-pose" rows="2" placeholder="例: She sits sideways, looks over her shoulder and gives a surprised smile."></textarea><button class="btn small" data-t3-dict="action" data-target="t3-pose">動作辞書</button>
+      <label class="lbl" for="t3-expression">表情・視線</label><textarea id="t3-expression" rows="2" placeholder="例: A faint smile, eyes looking to the left."></textarea>
       <label class="lbl" for="t3-scene">背景・場所・時間</label><textarea id="t3-scene" rows="2" placeholder="例: A quiet station platform at dusk, with wet pavement."></textarea><button class="btn small" data-t3-dict="scene" data-target="t3-scene">場面辞書</button>
     </details>
     <div id="t3-keep-card" hidden><label class="lbl" for="t3-keep">変えずに維持する要素</label><textarea id="t3-keep" rows="2" placeholder="例: the face, hairstyle and body proportions"></textarea><div class="t3-chips"><button class="btn small" data-keep="the character's facial structure, eye shape, hairstyle, apparent age and body proportions">人物の特徴</button><button class="btn small" data-keep="the original composition, camera angle, background and lighting">構図・背景</button></div><p class="hint">変更対象と維持対象を重ねないように指定します。</p></div>
@@ -17350,7 +17351,7 @@ const store = (() => {
     }
   };
 })();
-const K = {
+const K = { parts:"tsubaki.parts.v1",
   hist: "tsubaki.history", styles: "tsubaki.styleNames", ai: "tsubaki.aiAssist",
   charaLib: "tsubaki.charaLibrary", charaSort: "tsubaki.charaSort", userDict: "tsubaki.userDict",
   recentTags: "tsubaki.recentTags", favTags: "tsubaki.favTags", myPresets: "tsubaki.myPresets",
@@ -17366,7 +17367,7 @@ const ADV_BLOCK_DEFAULTS = {
   weight: { chara:1, look:1, scene:1, pose:1, aes:1, style:1, quality:1 }
 };
 function freshBlockConfig() { return JSON.parse(JSON.stringify(ADV_BLOCK_DEFAULTS)); }
-function freshT3() { return {compilerVersion:"t3-structured-v1",ref1Role:"custom",ref2Role:"custom",textRole:"text",qualityBlocks:[],editFields:[],task:"generate",request:"",ref1:"",ref2:"",keep:"",layout:"",style:"",light:"",text:"",textPlace:"",appearance:"",outfit:"",pose:"",scene:"",camera:"",styleDetail:"",characterLora:false,styleLora:false,charas:[],people:[]}; }
+function freshT3() { return {locks:"",expression:"",compilerVersion:"t3-structured-v1",ref1Role:"custom",ref2Role:"custom",textRole:"text",qualityBlocks:[],editFields:[],task:"generate",request:"",ref1:"",ref2:"",keep:"",layout:"",style:"",light:"",text:"",textPlace:"",appearance:"",outfit:"",pose:"",scene:"",camera:"",styleDetail:"",characterLora:false,styleLora:false,charas:[],people:[]}; }
 function normalizeT3(value) {
   const out = freshT3();
   if (!value || typeof value !== "object") return out;
@@ -17376,7 +17377,7 @@ function normalizeT3(value) {
   out.compilerVersion = value.compilerVersion === "t3-structured-v1" ? value.compilerVersion : "legacy-v5";
   out.qualityBlocks = Array.isArray(value.qualityBlocks) ? value.qualityBlocks.map(x=>({...x})) : [];
   out.editFields = Array.isArray(value.editFields) ? value.editFields.filter(x=>["style","light","camera","layout"].includes(x)) : [];
-  out.people = Array.isArray(value.people) ? value.people.filter(x=>x && typeof x.id === "string").map(x=>Object.fromEntries(["id","name","tag","position","appearance","outfit","pose","promptAlias","appearancePolicy"].map(k=>[k,typeof x[k]==="string"?x[k].slice(0,4000):""]))) : [];
+  out.people = Array.isArray(value.people) ? value.people.filter(x=>x && typeof x.id === "string").map(x=>Object.fromEntries(["id","name","tag","position","appearance","outfit","pose","expression","promptAlias","appearancePolicy"].map(k=>[k,typeof x[k]==="string"?x[k].slice(0,4000):""]))) : [];
   if (!["generate","reference","edit","referenceEdit"].includes(out.task)) out.task="generate";
   if (!["","anime","manga","watercolor","photo","lineart","flat"].includes(out.style)) out.style="";
   return out;
@@ -18435,7 +18436,7 @@ function buildSegments() {
   if (state.mode === "t3") {
     const t = state.t3;
     if(t.compilerVersion === "t3-structured-v1") return T3Core.compile(t).blocks;
-    if (![t.request,t.appearance,t.outfit,t.pose,t.scene,t.text,...t.charas,...t.people.map(p=>[p.name,p.tag,p.appearance,p.outfit,p.pose].join(''))].some(x => x.trim())) return seg;
+    if (![t.request,t.appearance,t.outfit,t.pose,t.expression,t.scene,t.text,...t.charas,...t.people.map(p=>[p.name,p.tag,p.appearance,p.outfit,p.pose,p.expression].join(''))].some(x => x.trim())) return seg;
     const editing = ["edit","referenceEdit"].includes(t.task);
     if (editing) {
       push("chara", "Edit @image1 as the source image.");
@@ -18447,9 +18448,9 @@ function buildSegments() {
     if (!editing) style();
     push("subject",t.request);
     t.charas.filter(c=>!t.people.some(p=>p.tag===c)).forEach(c => push("chara",c));
-    t.people.forEach(p=>push("chara",[p.name && `Character: ${p.name}.`,p.tag,p.position && `Position: ${p.position}.`,!t.characterLora && p.appearance,p.outfit && `Outfit: ${p.outfit}`,p.pose && `Action: ${p.pose}`].filter(Boolean).join("\n")));
+    t.people.forEach(p=>push("chara",[p.name && `Character: ${p.name}.`,p.tag,p.position && `Position: ${p.position}.`,!t.characterLora && p.appearance,p.outfit && `Outfit: ${p.outfit}`,p.pose && `Action: ${p.pose}`,p.expression && `Expression: ${p.expression}`].filter(Boolean).join("\n")));
     if (!t.characterLora) push("look",t.appearance);
-    push("look",t.outfit); push("pose",t.pose); push("scene",t.scene);
+    push("look",t.outfit); push("pose",t.pose); push("pose",t.expression); push("scene",t.scene);
     if (editing) style();
     if (t.task !== "generate" && t.keep.trim()) push("look",`Preserve ${t.keep.trim()}.`);
     if (editing) push("look","Keep all elements outside the explicitly requested changes unchanged.");
@@ -18544,7 +18545,7 @@ function validate(text) {
   if(state.mode === "t3" && state.t3.compilerVersion === "t3-structured-v1" && !state.manualEdit) return T3Core.compile(state.t3).diagnostics;
   const prose = state.mode === "t3" && !state.manualEdit ? Object.entries(state.t3).filter(([k,v])=>k!=="text" && typeof v === "string").map(([,v])=>v).join(" ") : text;
   if (hasJa(prose)) warns.push({ type: "info", msg: "日本語の草案です。公式ガイドは英語の出力を推奨しています。PixAIのプロンプトヘルパーをオンにするか、英語整形用の指示をAIへ渡してください。画像に入れる文字は原文を保持します。" });
-  if (state.mode === "t3" && ![state.t3.request,state.t3.appearance,state.t3.outfit,state.t3.pose,state.t3.scene,state.t3.text,...state.t3.charas].some(x=>x.trim()) && !state.manualEdit) warns.push({type:"warn",msg:"描きたい内容・変更したい箇所を入力してください。"});
+  if (state.mode === "t3" && ![state.t3.request,state.t3.appearance,state.t3.outfit,state.t3.pose,state.t3.expression,state.t3.scene,state.t3.text,...state.t3.charas].some(x=>x.trim()) && !state.manualEdit) warns.push({type:"warn",msg:"描きたい内容・変更したい箇所を入力してください。"});
   if (state.mode === "t3" && state.t3.task !== "generate") warns.push({type:"info",msg:`PixAIに @image1${state.t3.ref2.trim() ? " と @image2" : ""} をこの順序で添付してください。`});
   if (state.mode === "t3" && ["flat","lineart"].includes(state.t3.style) && state.t3.light.trim() && !state.t3.styleLora) warns.push({type:"info",msg:"線画・ベタ塗りと光の指定が両方あります。指定は保持しています。意図に合うか確認してください。"});
   if (state.mode === "t3" && state.t3.task === "referenceEdit" && !state.t3.ref2.trim()) warns.push({type:"warn",msg:"参照編集では @image2 の役割を指定してください。"});
@@ -20001,7 +20002,7 @@ const T3Core = (() => {
   const blocks=[],diagnostics=[];const add=(block,text,path)=>{if(text?.trim())blocks.push({block,text:text.trim(),sourcePaths:[path]});};
   const warn=(msg,path)=>diagnostics.push({type:'warn',msg,sourcePaths:[path]});
   const editing=['edit','referenceEdit'].includes(t.task), people=t.people||[], quality=t.qualityBlocks||[];
-  const content=[t.request,t.appearance,t.outfit,t.pose,t.scene,t.text,...(t.charas||[]),...people.map(p=>[p.name,p.tag,p.appearance,p.outfit,p.pose].join(''))].some(x=>x?.trim());
+  const content=[t.request,t.appearance,t.outfit,t.pose,t.expression,t.scene,t.text,...(t.charas||[]),...people.map(p=>[p.name,p.tag,p.appearance,p.outfit,p.pose,p.expression].join(''))].some(x=>x?.trim());
   if(!content){warn('描きたい内容・変更したい箇所を入力してください。','request');return {blocks,diagnostics};}
   if(editing)add('chara','Edit @image1 as the source image.','task');
   if(t.task!=='generate'){
@@ -20020,9 +20021,9 @@ const T3Core = (() => {
   (t.charas||[]).filter(c=>!people.some(p=>p.tag===c)).forEach(c=>add('chara',c,'charas'));
   const aliases=new Set();people.forEach((p,i)=>{const alias=p.promptAlias||p.name||`Character-${i+1}`;
    if(aliases.has(alias))warn('人物の呼称が重複しています。人物別に異なる呼称を指定してください。','people');aliases.add(alias);
-   add('chara',[`Character: ${alias}.`,p.tag,p.position&&`Position: ${p.position}.`,!(p.appearancePolicy==='external-lora'||t.characterLora)&&p.appearance,p.outfit&&`Outfit: ${p.outfit}`,p.pose&&`Action: ${p.pose}`].filter(Boolean).join('\n'),'people');
+   add('chara',[`Character: ${alias}.`,p.tag,p.position&&`Position: ${p.position}.`,!(p.appearancePolicy==='external-lora'||t.characterLora)&&p.appearance,p.outfit&&`Outfit: ${p.outfit}`,p.pose&&`Action: ${p.pose}`,p.expression&&`Expression: ${p.expression}`].filter(Boolean).join('\n'),'people');
   });
-  if(!t.characterLora)add('look',t.appearance,'appearance');add('look',t.outfit,'outfit');add('pose',t.pose,'pose');add('scene',t.scene,'scene');
+  if(!t.characterLora)add('look',t.appearance,'appearance');add('look',t.outfit,'outfit');add('pose',t.pose,'pose');add('pose',t.expression,'expression');add('scene',t.scene,'scene');
   if(editing)effects();
   if(t.text?.trim())add('tpl',`${t.textRole||'text'}: ${JSON.stringify(t.text)}. ${t.textPlace?'Place it at '+t.textPlace+'. ':''}Render the text exactly as written, preserving its spelling and language.`,'text');
   if(include('layout'))add('aes',t.layout,'layout');
@@ -20032,7 +20033,7 @@ const T3Core = (() => {
   if((groups.has('flat')||['flat','lineart'].includes(t.style))&&(groups.has('light')||t.light?.trim()))warn('影なし・線画と、明暗または光の指定が併存しています。','qualityBlocks');
   if((groups.has('mono')||t.style==='manga')&&groups.has('color'))warn('モノクロとカラーの指定が併存しています。','qualityBlocks');
   if(people.length>1&&[t.appearance,t.outfit,t.pose].some(x=>x?.trim()))warn('共通の外見・衣装・動作が複数人物に適用されます。特定人物の条件は人物別欄へ移してください。','people');
-  const prose=[t.request,t.appearance,t.outfit,t.pose,t.scene,...people.flatMap(p=>[p.appearance,p.outfit,p.pose])].join(' ');
+  const prose=[t.request,t.appearance,t.outfit,t.pose,t.expression,t.scene,...people.flatMap(p=>[p.appearance,p.outfit,p.pose,p.expression])].join(' ');
   if(/[\u3040-\u30ff\u4e00-\u9fff]/.test(prose))diagnostics.push({type:'info',msg:'日本語の草案です。精密な英語整形は「AI連携」の指示文を利用できます。画像内の文字は翻訳しません。'});
   if(/@image(?:[3-9]|\d{2,})\b/.test(blocks.map(b=>b.text).join('\n')))warn('この作業台の参照案内は@image1・@image2です。追加の参照指定を確認してください。','request');
   return {blocks,diagnostics};
@@ -20156,7 +20157,7 @@ const UX = (() => {
     if(root.contains(document.activeElement)&&document.activeElement.matches('textarea,input'))return;
     const expanded=new Set([...root.querySelectorAll('details[open]')].map(el=>el.dataset.person));
     root.innerHTML=people.map(p=>`<details class="ux-person" data-person="${esc(p.id)}" ${expanded.has(p.id)?'open':''}><summary>${esc(p.name||p.tag||'人物')} <span class="status-pill">人物別</span></summary>
-      ${[['name','呼称'],['promptAlias','プロンプト内の一意な呼称'],['position','位置'],['appearance','外見'],['outfit','衣装'],['pose','動作・表情']].map(([k,label])=>`<label class="lbl" for="ux-person-${esc(p.id)}-${k}">${label}</label><textarea rows="2" id="ux-person-${esc(p.id)}-${k}" data-person-field="${k}">${esc(p[k]||'')}</textarea>`).join('')}
+      ${[['name','呼称'],['promptAlias','プロンプト内の一意な呼称'],['position','位置'],['appearance','外見'],['outfit','衣装'],['pose','ポーズ・動作'],['expression','表情・視線']].map(([k,label])=>`<label class="lbl" for="ux-person-${esc(p.id)}-${k}">${label}</label><textarea rows="2" id="ux-person-${esc(p.id)}-${k}" data-person-field="${k}">${esc(p[k]||'')}</textarea>`).join('')}
       <label class="lbl">共通の外見補足をこの人物へ移動</label><button class="btn small" data-person-move>移動する</button><button class="btn small" data-person-remove>この人物を外す</button></details>`).join('');
   }
   renderCharaChips=function(listRef,id){if(id!=='t3-charaChips'){originals.renderCharaChips(listRef,id);return;}const people=state.t3.people||[];$('#'+id).innerHTML=people.filter(p=>p.tag).map(p=>`<span class="chip sel">${esc(p.name||p.tag)}<button class="x" data-ux-person="${esc(p.id)}" aria-label="${esc(p.name||p.tag)}を外す">✕</button></span>`).join('')+listRef.map((tag,i)=>people.some(p=>p.tag===tag)?'':`<span class="chip sel">${esc(tag)}<button class="x" data-i="${i}" aria-label="キャラタグを外す">✕</button></span>`).join('');};
@@ -20171,7 +20172,7 @@ const UX = (() => {
     $('#ux-use-manual').setAttribute('aria-pressed',String(state.manualEdit));$('#ux-use-auto').setAttribute('aria-pressed',String(!state.manualEdit));
     $('#t3-copy').textContent=(state.manualEdit?'手動版':'自動版')+' Positiveをコピー';
     ['t3-copy','btnCopy','btnCopy2'].forEach(id=>$('#'+id).disabled=!lastRendered.trim());
-    const details=$('#ux-content-details');if(details){const count=['appearance','outfit','pose','scene'].filter(k=>state.t3[k]?.trim()).length;details.querySelector('summary').textContent='詳しく指定'+(count?'（'+count+'項目入力済み）':'');}
+    const details=$('#ux-content-details');if(details){const count=['appearance','outfit','pose','expression','scene'].filter(k=>state.t3[k]?.trim()).length;details.querySelector('summary').textContent='詳しく指定'+(count?'（'+count+'項目入力済み）':'');}
     $('#ux-style-details').querySelector('summary').textContent='画風・光・構図'+(['style','styleDetail','light','camera','layout','text'].some(k=>state.t3[k]?.trim())?'（入力あり）':'');
     $('#ux-hidden-ref').hidden=!(state.t3.task==='generate'&&[state.t3.ref1,state.t3.ref2,state.t3.keep].some(x=>x.trim()));
     renderPeople();updateStatus();
@@ -20187,7 +20188,7 @@ const UX = (() => {
     versions=s.versions&&typeof s.versions==='object'?{manual:typeof s.versions.manual==='string'?s.versions.manual:null,selected:s.versions.selected==='manual'?'manual':'auto',baseAuto:String(s.versions.baseAuto||'')}:{manual:s.manualEdit?String(s.manualText||''):null,selected:s.manualEdit?'manual':'auto',baseAuto:''};
     lastRendered=s.manualEdit?String(s.manualText||''):'';
     state.activeProjectId=s.activeProject||null;
-    originals.applySnapshot(s);renderPeople();
+    originals.applySnapshot(s);renderPeople();if(document.getElementById("parts"))T3Parts.update();
   };
   scheduleDraftSave=function(){clearTimeout(draftSaveTimer);if($('#ux-save-status')&&!store.failures.size)$('#ux-save-status').textContent='保存中…';draftSaveTimer=setTimeout(()=>{if(safeSave(K.draft,captureSnapshot()))saveTime=Date.now();updateStatus();},600);};
   copyPrompt=async function(){const raw=$('#pvArea').value.trim();if(!raw)return;const text=getCopyText();const done=await writeClipboard(text);if(done){saveHistory(text,false,captureSnapshot(),raw);toast((state.manualEdit?'手動版':'自動版')+'をコピーしました');}else{openSheet('sheetPreview');$('#pvArea').focus();$('#pvArea').select();toast('コピーできません。選択した本文を手動でコピーしてください');}updateStatus();};
@@ -20406,7 +20407,7 @@ const UX = (() => {
     safeSave('tsubaki.lastExport',Date.now());updateBackupNote();let warning='';try{validateImportData(data);}catch(e){warning=e.message;}toast(blob.size>2*1024*1024?'書き出しを開始しました。ただし2MB上限を超え、この版では読み戻せません。':warning?'救出データを書き出しました。通常の読み戻しには確認が必要です：'+warning:'書き出しを開始しました。端末にファイルを保存してください');
   }
   function updateBackupNote(){const time=store.get('tsubaki.lastExport',null);$('#ux-backup-note').textContent='このブラウザに保存。別端末には自動同期されません。読み込み上限2MB。対応形式v1〜v6。最終書き出し操作：'+(time?new Date(time).toLocaleString('ja-JP'):'未実施')+'。ファイルの保存完了は端末側で確認してください。';}
-  currentBackupObject=function(){const data=originals.currentBackupObject();data.ver=6;data.uxPrefs=clone(prefs);data.classificationBackup=store.get(classificationKey,null);const rawRecovery={};for(const [key,message]of store.failures){if(message.includes('読み込めません')){try{rawRecovery[key]=localStorage.getItem(key);}catch(e){}}}if(Object.keys(rawRecovery).length)data.rawRecovery=rawRecovery;return data;};
+  currentBackupObject=function(){const data=originals.currentBackupObject();data.ver=6;data.parts=store.get(K.parts,[]);data.uxPrefs=clone(prefs);data.classificationBackup=store.get(classificationKey,null);const rawRecovery={};for(const [key,message]of store.failures){if(message.includes('読み込めません')){try{rawRecovery[key]=localStorage.getItem(key);}catch(e){}}}if(Object.keys(rawRecovery).length)data.rawRecovery=rawRecovery;return data;};
   validateImportData=function(data){
     if(Number(data?.ver)>6)throw new Error('この版で対応していないバックアップです');
     if(new Blob([JSON.stringify(data)]).size>2*1024*1024)throw new Error('読み込み上限2MBを超えています');
@@ -20429,7 +20430,7 @@ const UX = (() => {
     // Reject silent field truncation before the legacy sanitizer runs.
     const limits={id:80,work:120,workKey:160,name:200,tag:1000,note:1000,appearance:4000,text:50000,sourceText:50000};
     [...(data?.charaLibrary||[]),...(data?.history||[])].forEach(item=>Object.entries(limits).forEach(([k,max])=>{if(typeof item[k]==='string'&&item[k].length>max)throw new Error(k+'が文字数上限を超えています');}));
-    const out=originals.validateImportData(data);
+    const out=originals.validateImportData(data);if(data.parts!==undefined)out.parts=T3Parts.validate(data.parts);
     if(out.charaLibrary)out.charaLibrary.forEach((c,i)=>{const src=data.charaLibrary[i];c.aliases=Array.isArray(src.aliases)?src.aliases.filter(x=>typeof x==='string'):[];c.lastUsedAt=Number(src.lastUsedAt)||0;if(['manual','known-tag','candidate','unclassified'].includes(src.workSource))c.workSource=src.workSource;});
     if(out.history)out.history.forEach((h,i)=>{const src=data.history[i];if(typeof src.name==='string')h.name=src.name;if(typeof src.negative==='string')h.negative=src.negative;if(src.kind==='prompt')h.kind='prompt';});
     if(data.uxPrefs)out.uxPrefs={view:data.uxPrefs.view==='list'?'list':'work',sort:['work','recent','name','new','used'].includes(data.uxPrefs.sort)?data.uxPrefs.sort:'work',favFirst:!!data.uxPrefs.favFirst};
@@ -20443,6 +20444,7 @@ const UX = (() => {
     const writes=new Map();
     if(data.charaLibrary)writes.set(K.charaLib,merged(K.charaLib,data.charaLibrary,x=>x.id,2000));
     if(data.history)writes.set(K.hist,merged(K.hist,data.history,x=>x.id,500));
+    if(data.parts)writes.set(K.parts,merged(K.parts,data.parts,x=>x.id,1000));
     if(data.projects)writes.set(K.projects,merged(K.projects,data.projects,x=>x.id,500));
     if(data.userDict){const dict=mode==='replace'?{}:clone(getUserDict());for(const [g,items] of Object.entries(data.userDict)){const current=dict[g]||[],map=new Map(current.map(x=>[x.en,x]));for(const x of items){if(map.has(x.en)&&JSON.stringify(map.get(x.en))!==JSON.stringify(x))throw new Error('辞書の競合：'+g+' / '+x.en+'。追加統合では上書きしません');map.set(x.en,x);}if(map.size>3000)throw new Error('辞書の統合後上限超過');dict[g]=[...map.values()];}if(Object.keys(dict).length>300)throw new Error('辞書分類の統合後上限超過');writes.set(K.userDict,dict);}
     for(const [src,key] of [['styleNames',K.styles],['myPresets',K.myPresets],['favTags',K.favTags],['recentTags',K.recentTags]])if(data[src]){const list=mode==='replace'?data[src]:[...store.get(key,[]),...data[src]].filter((x,i,a)=>a.findIndex(y=>JSON.stringify(x)===JSON.stringify(y))===i);if(list.length>1000)throw new Error(src+'の統合後上限超過');writes.set(key,list);}
@@ -20763,7 +20765,7 @@ const T3V6=(()=>{
   let t=state.t3;
   if(state.manualEdit)return msg('手動編集中です。先に完成文を保存してください');
   let edits=[];
-  const append=(obj,k,v)=>{if(!(obj[k]||'').includes(v))edits.push([obj,k,[obj[k],v].filter(Boolean).join(' ')])};
+  const append=(obj,k,v)=>{if(T3Parts.locked(k))return;if(!(obj[k]||'').includes(v))edits.push([obj,k,[obj[k],v].filter(Boolean).join(' ')])};
   let common=[];
   for(let [i,p] of people.entries()){
    if(p.id!==null){
@@ -20775,9 +20777,9 @@ const T3V6=(()=>{
   if(common.length)append(t,'pose',common.join(' '));
   append(t,'camera',result.lens);
   if(edits.some(a=>a[2].length>4000))return msg('追記後の文字数が上限を超えます');
-  if(!edits.length)return msg('すでに反映済みです');
+  if(!edits.length)return msg('固定中、または反映済みです');
   UX.checkpoint();for(let [obj,k,v] of edits)obj[k]=v;
-  syncT3UI();render();d.close();toast('ポーズとカメラ欄に追記しました')
+  syncT3UI();render();d.close();toast('固定を除いて追記しました')
  };
  launch.onclick=()=>{
   let list=state.t3.people||[],sig=JSON.stringify([state.activeProject,list.map(p=>[p.id,p.name])]);
@@ -20790,6 +20792,155 @@ const T3V6=(()=>{
  };
  if(typeof ResizeObserver==='function')new ResizeObserver(()=>{if(d.open)draw()}).observe(c.parentElement)
  else window.addEventListener("resize",()=>{if(d.open)draw()});
+})();
+
+const T3Parts=(()=>{
+ const defs={
+ style:['画風',['style','styleDetail','styleLora','qualityBlocks'],[]],
+ character:['人物',['charas'],['id','name','tag','position','promptAlias']],
+ appearance:['外見',['appearance','characterLora'],['appearance','appearancePolicy']],
+ outfit:['衣装',['outfit'],['outfit']],pose:['ポーズ',['pose'],['pose']],
+ expression:['表情',['expression'],['expression']],scene:['背景',['scene'],[]],
+ light:['光',['light'],[]],camera:['カメラ',['camera','layout'],[]]};
+ const keys=Object.keys(defs),copy=x=>JSON.parse(JSON.stringify(x)),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const locked=k=>(state.t3.locks||'').split(',').includes(k);
+ const panel=document.createElement('details');panel.id='parts';panel.className='t3-details';
+ panel.innerHTML=`<style>
+ #parts .pr{display:grid;grid-template-columns:24px 99px minmax(0,1fr) 44px;align-items:center;gap:5px;padding:5px 0;border-bottom:1px solid #8883}
+ #parts .pr input{width:18px;height:18px;accent-color:var(--gold)}
+ #parts .pr select{min-width:0;width:100%;font-size:14px;padding:7px 3px}
+ #parts .pr button{padding:7px 2px;font-size:13px}
+ #parts .pr button[aria-pressed=true]{background:#b7924622;border-color:#b79246}
+ #parts .pr button:disabled{opacity:.5}
+ #parts .actions{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+ #parts p{line-height:1.6;font-size:13px}
+ #parts .notice{font-size:13px;overflow-wrap:anywhere}
+ </style><summary>部品・テンプレート</summary>
+ <p>基本4項目は画風・人物・外見・光。🔓で固定を切り替え。保存で今の欄に名前を付け、一覧から選ぶとその欄だけ差し替えます。</p>
+ <div class="actions"><button class="btn small" id="part-base">基本4項目を固定</button><button class="btn small" id="part-clear">全解除</button></div>
+ <div id="part-rows"></div><p>左端にチェックした欄を、保存済みの別候補から選び直します。人物別の内容は登録順で対応します。固定は現在のフォームに適用されます。</p>
+ <div class="actions"><button class="btn gold" id="part-shuffle">選択欄だけ再生成</button><button class="btn small" id="part-delete">テンプレ削除</button></div><div class="notice" role="status"></div>`;
+ $('#t3-request-label').before(panel);
+ const rows={},list=()=>store.get(K.parts,[]),note=s=>panel.querySelector('.notice').textContent=s;
+ function read(k,t=state.t3){
+  const [,fields,sub]=defs[k],pick=(o,fs)=>Object.fromEntries(fs.map(f=>[f,o[f]??'']));
+  const people=sub.length?t.people.map(p=>pick(p,sub)):[];
+  return copy({values:pick(t,fields),people:k==='character'||people.some(p=>Object.values(p).some(Boolean))?people:[]})
+ }
+ function put(t,k,data){
+  const [,fields,sub]=defs[k],{values,people}=copy(data);
+  for(const f of fields)t[f]=values[f];
+  if(k==='character'){
+   if(t.people.length!==people.length&&keys.some(x=>x!=='character'&&defs[x][2].length&&read(x,t).people.length))throw Error('人物数が異なります。人物別の指定を保護するため変更できません');
+   t.people=people.map((p,i)=>({...t.people[i],...p}));
+  }else if(sub.length){
+   if(people.length&&people.length!==t.people.length)throw Error('人物数が違います');
+   t.people.forEach((p,i)=>sub.forEach(f=>p[f]=people[i]?.[f]||''))
+  }
+ }
+ function validate(items){
+  if(!Array.isArray(items)||items.length>1000)throw Error('テンプレート件数が不正です');
+  for(const a of items){
+   if(!a||!keys.includes(a.key)||typeof a.name!=='string'||typeof a.id!=='string'||!Array.isArray(a.data?.people))throw Error('テンプレートが不正です');
+   const t=freshT3(),[,fs,sub]=defs[a.key],v=a.data.values;
+   if(!v||fs.some(f=>typeof v[f]!==typeof t[f]||Array.isArray(v[f])!==Array.isArray(t[f]))||
+    a.data.people.some(p=>!p||Object.keys(p).some(f=>!sub.includes(f))||sub.some(f=>typeof p[f]!=='string'||p[f].length>4000)))throw Error('テンプレート形式が不正です');
+   if(v.charas?.some(x=>typeof x!=='string'))throw Error('人物タグが不正です');
+   T3V6.validate(v);
+  }
+  return items
+ }
+ function refresh(){
+  const all=list();
+  for(const k of keys){
+   const r=rows[k],arr=all.filter(x=>x.key===k);
+   r.select.replaceChildren(new Option(arr.length?'選択（'+arr.length+'）':'未保存',''),...arr.map(x=>new Option(x.name,x.id)))
+  }
+ }
+ function update(){
+  const locks=keys.filter(locked);
+  panel.querySelector('summary').textContent='部品・テンプレート　固定 '+locks.length+'/9';
+  for(const k of keys){
+   let on=locked(k),r=rows[k];
+   r.lock.textContent=(on?'🔒 ':'🔓 ')+defs[k][0];r.lock.setAttribute('aria-pressed',String(on));
+   if(on)r.check.checked=false;
+   r.check.disabled=r.select.disabled=on;
+   for(const f of defs[k][1]){const el=$('#t3-'+f);if(el)el.disabled=on}
+   for(const f of defs[k][2])document.querySelectorAll('[data-person-field="'+f+'"]').forEach(el=>el.disabled=on)
+  }
+  document.querySelectorAll('[data-t3-quality]').forEach(el=>el.disabled=locked('style'));
+  document.querySelectorAll('[data-person-remove],#t3-add-character,#t3-library,#t3-charaChips .x').forEach(el=>el.disabled=locked('character'));
+  document.querySelectorAll('[data-person-move]').forEach(el=>el.disabled=locked('appearance'));
+ }
+ function setLocks(arr){
+  UX.checkpoint();state.t3.locks=arr.join(',');held=null;render();note('固定設定を更新しました')
+ }
+ function apply(chosen){
+  if(state.manualEdit)return note('自動版に切り替えてから実行してください。手動版は残ります。');
+  const t=copy(state.t3);
+  try{
+   for(const a of chosen){
+    if(locked(a.key))throw Error('固定中です');
+    put(t,a.key,a.data)
+   }
+   for(const k of keys)if(locked(k)&&!same(read(k),read(k,t)))throw Error('固定欄に影響するため中止しました');
+  }catch(e){return note(e.message)}
+  UX.checkpoint();state.t3=t;syncT3UI();render();note('反映済み　'+chosen.map(x=>defs[x.key][0]+'「'+x.name+'」').join('、'))
+ }
+ for(const k of keys){
+  const name=defs[k][0],row=document.createElement('div');row.className='pr';row.dataset.part=k;
+  row.innerHTML='<input type="checkbox" aria-label="'+name+'を再生成"><button class="btn small"></button><select aria-label="'+name+'テンプレート"></select><button class="btn small" aria-label="'+name+'を保存">保存</button>';
+  const [check,lock,select,save]=row.children;rows[k]={check,lock,select};
+  lock.onclick=()=>setLocks(keys.filter(x=>x===k?!locked(x):locked(x)));
+  save.onclick=()=>{
+   const title=prompt(name+'テンプレートの名前')?.trim();if(!title)return;
+   const all=list(),a=all.find(x=>x.key===k&&x.name===title);
+   if(a&&!confirm('「'+title+'」を上書きしますか？'))return;
+   if(a)a.data=read(k);else all.push({key:k,name:title,id:crypto.randomUUID(),data:read(k)});
+   try{if(store.set(K.parts,validate(all))){refresh();note(name+'「'+title+'」を保存しました')}else note('保存できませんでした')}catch(e){note(e.message)}
+  };
+  select.onchange=()=>{const a=list().find(x=>x.id===select.value&&x.key===k);select.value='';if(a)apply([a])};
+  $('#part-rows').append(row)
+ }
+ $('#part-base').onclick=()=>setLocks(['style','character','appearance','light']);
+ $('#part-clear').onclick=()=>setLocks([]);
+ $('#part-shuffle').onclick=()=>{
+  const chosen=[],all=list();
+  for(const k of keys.filter(k=>rows[k].check.checked&&!locked(k))){
+   const opts=all.filter(x=>x.key===k&&!same(x.data,read(k))&&(!x.data.people.length||k==='character'||x.data.people.length===state.t3.people.length));
+   if(!opts.length)return note(defs[k][0]+'に別候補がありません。保存を追加してください。変更はありません。');
+   chosen.push(opts[Math.floor(Math.random()*opts.length)])
+  }
+  if(chosen.length)apply(chosen);else note('左端のチェックで再生成する欄を選んでください')
+ };
+ $('#part-delete').onclick=()=>{
+  const all=list();if(!all.length)return note('保存済みテンプレートがありません');
+  const s=prompt('削除する番号を入力\n'+all.map((x,i)=>(i+1)+'　'+defs[x.key][0]+'／'+x.name).join('\n'));
+  const a=all[Number(s)-1];if(a&&confirm('「'+a.name+'」を削除しますか？')&&store.set(K.parts,all.filter(x=>x!==a))){refresh();note('削除しました')}
+ };
+ let held=null;
+ function guard(){
+  const t=state.t3;
+  if(held?.target!==t){held={target:t,data:copy(t)};return false}
+  let changed=false;
+  for(const k of keys.filter(locked)){
+   const before=read(k,held.data);
+   if(!same(before,read(k))){
+    if(defs[k][2].length&&t.people.length!==held.data.people.length){t.people=copy(held.data.people);t.charas=copy(held.data.charas)}
+    if(k==='character'){t.charas=copy(held.data.charas);t.people=copy(held.data.people)}
+    else put(t,k,before);
+    changed=true
+   }
+  }
+  if(keys.some(locked))held.data=copy(t);
+  if(changed)toast('固定した部品は変更していません');
+  return changed
+ }
+ const sync=syncT3UI,paint=render;
+ syncT3UI=function(){guard();sync();update()};
+ render=function(){if(guard())sync();paint();update()};
+ panel.ontoggle=()=>{if(panel.open)refresh()};
+ refresh();update();return {locked,validate,update}
 })();
 
 /* TSUBAKI_UX_V5_END */

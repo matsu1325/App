@@ -253,7 +253,7 @@
   let t=state.t3;
   if(state.manualEdit)return msg('手動編集中です。先に完成文を保存してください');
   let edits=[];
-  const append=(obj,k,v)=>{if(!(obj[k]||'').includes(v))edits.push([obj,k,[obj[k],v].filter(Boolean).join(' ')])};
+  const append=(obj,k,v)=>{if(T3Parts.locked(k))return;if(!(obj[k]||'').includes(v))edits.push([obj,k,[obj[k],v].filter(Boolean).join(' ')])};
   let common=[];
   for(let [i,p] of people.entries()){
    if(p.id!==null){
@@ -265,9 +265,9 @@
   if(common.length)append(t,'pose',common.join(' '));
   append(t,'camera',result.lens);
   if(edits.some(a=>a[2].length>4000))return msg('追記後の文字数が上限を超えます');
-  if(!edits.length)return msg('すでに反映済みです');
+  if(!edits.length)return msg('固定中、または反映済みです');
   UX.checkpoint();for(let [obj,k,v] of edits)obj[k]=v;
-  syncT3UI();render();d.close();toast('ポーズとカメラ欄に追記しました')
+  syncT3UI();render();d.close();toast('固定を除いて追記しました')
  };
  launch.onclick=()=>{
   let list=state.t3.people||[],sig=JSON.stringify([state.activeProject,list.map(p=>[p.id,p.name])]);

@@ -113,7 +113,7 @@ const UX = (() => {
     if(root.contains(document.activeElement)&&document.activeElement.matches('textarea,input'))return;
     const expanded=new Set([...root.querySelectorAll('details[open]')].map(el=>el.dataset.person));
     root.innerHTML=people.map(p=>`<details class="ux-person" data-person="${esc(p.id)}" ${expanded.has(p.id)?'open':''}><summary>${esc(p.name||p.tag||'人物')} <span class="status-pill">人物別</span></summary>
-      ${[['name','呼称'],['promptAlias','プロンプト内の一意な呼称'],['position','位置'],['appearance','外見'],['outfit','衣装'],['pose','動作・表情']].map(([k,label])=>`<label class="lbl" for="ux-person-${esc(p.id)}-${k}">${label}</label><textarea rows="2" id="ux-person-${esc(p.id)}-${k}" data-person-field="${k}">${esc(p[k]||'')}</textarea>`).join('')}
+      ${[['name','呼称'],['promptAlias','プロンプト内の一意な呼称'],['position','位置'],['appearance','外見'],['outfit','衣装'],['pose','ポーズ・動作'],['expression','表情・視線']].map(([k,label])=>`<label class="lbl" for="ux-person-${esc(p.id)}-${k}">${label}</label><textarea rows="2" id="ux-person-${esc(p.id)}-${k}" data-person-field="${k}">${esc(p[k]||'')}</textarea>`).join('')}
       <label class="lbl">共通の外見補足をこの人物へ移動</label><button class="btn small" data-person-move>移動する</button><button class="btn small" data-person-remove>この人物を外す</button></details>`).join('');
   }
   renderCharaChips=function(listRef,id){if(id!=='t3-charaChips'){originals.renderCharaChips(listRef,id);return;}const people=state.t3.people||[];$('#'+id).innerHTML=people.filter(p=>p.tag).map(p=>`<span class="chip sel">${esc(p.name||p.tag)}<button class="x" data-ux-person="${esc(p.id)}" aria-label="${esc(p.name||p.tag)}を外す">✕</button></span>`).join('')+listRef.map((tag,i)=>people.some(p=>p.tag===tag)?'':`<span class="chip sel">${esc(tag)}<button class="x" data-i="${i}" aria-label="キャラタグを外す">✕</button></span>`).join('');};
@@ -128,7 +128,7 @@ const UX = (() => {
     $('#ux-use-manual').setAttribute('aria-pressed',String(state.manualEdit));$('#ux-use-auto').setAttribute('aria-pressed',String(!state.manualEdit));
     $('#t3-copy').textContent=(state.manualEdit?'手動版':'自動版')+' Positiveをコピー';
     ['t3-copy','btnCopy','btnCopy2'].forEach(id=>$('#'+id).disabled=!lastRendered.trim());
-    const details=$('#ux-content-details');if(details){const count=['appearance','outfit','pose','scene'].filter(k=>state.t3[k]?.trim()).length;details.querySelector('summary').textContent='詳しく指定'+(count?'（'+count+'項目入力済み）':'');}
+    const details=$('#ux-content-details');if(details){const count=['appearance','outfit','pose','expression','scene'].filter(k=>state.t3[k]?.trim()).length;details.querySelector('summary').textContent='詳しく指定'+(count?'（'+count+'項目入力済み）':'');}
     $('#ux-style-details').querySelector('summary').textContent='画風・光・構図'+(['style','styleDetail','light','camera','layout','text'].some(k=>state.t3[k]?.trim())?'（入力あり）':'');
     $('#ux-hidden-ref').hidden=!(state.t3.task==='generate'&&[state.t3.ref1,state.t3.ref2,state.t3.keep].some(x=>x.trim()));
     renderPeople();updateStatus();
@@ -144,7 +144,7 @@ const UX = (() => {
     versions=s.versions&&typeof s.versions==='object'?{manual:typeof s.versions.manual==='string'?s.versions.manual:null,selected:s.versions.selected==='manual'?'manual':'auto',baseAuto:String(s.versions.baseAuto||'')}:{manual:s.manualEdit?String(s.manualText||''):null,selected:s.manualEdit?'manual':'auto',baseAuto:''};
     lastRendered=s.manualEdit?String(s.manualText||''):'';
     state.activeProjectId=s.activeProject||null;
-    originals.applySnapshot(s);renderPeople();
+    originals.applySnapshot(s);renderPeople();if(document.getElementById("parts"))T3Parts.update();
   };
   scheduleDraftSave=function(){clearTimeout(draftSaveTimer);if($('#ux-save-status')&&!store.failures.size)$('#ux-save-status').textContent='保存中…';draftSaveTimer=setTimeout(()=>{if(safeSave(K.draft,captureSnapshot()))saveTime=Date.now();updateStatus();},600);};
   copyPrompt=async function(){const raw=$('#pvArea').value.trim();if(!raw)return;const text=getCopyText();const done=await writeClipboard(text);if(done){saveHistory(text,false,captureSnapshot(),raw);toast((state.manualEdit?'手動版':'自動版')+'をコピーしました');}else{openSheet('sheetPreview');$('#pvArea').focus();$('#pvArea').select();toast('コピーできません。選択した本文を手動でコピーしてください');}updateStatus();};
@@ -363,7 +363,7 @@ const UX = (() => {
     safeSave('tsubaki.lastExport',Date.now());updateBackupNote();let warning='';try{validateImportData(data);}catch(e){warning=e.message;}toast(blob.size>2*1024*1024?'書き出しを開始しました。ただし2MB上限を超え、この版では読み戻せません。':warning?'救出データを書き出しました。通常の読み戻しには確認が必要です：'+warning:'書き出しを開始しました。端末にファイルを保存してください');
   }
   function updateBackupNote(){const time=store.get('tsubaki.lastExport',null);$('#ux-backup-note').textContent='このブラウザに保存。別端末には自動同期されません。読み込み上限2MB。対応形式v1〜v6。最終書き出し操作：'+(time?new Date(time).toLocaleString('ja-JP'):'未実施')+'。ファイルの保存完了は端末側で確認してください。';}
-  currentBackupObject=function(){const data=originals.currentBackupObject();data.ver=6;data.uxPrefs=clone(prefs);data.classificationBackup=store.get(classificationKey,null);const rawRecovery={};for(const [key,message]of store.failures){if(message.includes('読み込めません')){try{rawRecovery[key]=localStorage.getItem(key);}catch(e){}}}if(Object.keys(rawRecovery).length)data.rawRecovery=rawRecovery;return data;};
+  currentBackupObject=function(){const data=originals.currentBackupObject();data.ver=6;data.parts=store.get(K.parts,[]);data.uxPrefs=clone(prefs);data.classificationBackup=store.get(classificationKey,null);const rawRecovery={};for(const [key,message]of store.failures){if(message.includes('読み込めません')){try{rawRecovery[key]=localStorage.getItem(key);}catch(e){}}}if(Object.keys(rawRecovery).length)data.rawRecovery=rawRecovery;return data;};
   validateImportData=function(data){
     if(Number(data?.ver)>6)throw new Error('この版で対応していないバックアップです');
     if(new Blob([JSON.stringify(data)]).size>2*1024*1024)throw new Error('読み込み上限2MBを超えています');
@@ -386,7 +386,7 @@ const UX = (() => {
     // Reject silent field truncation before the legacy sanitizer runs.
     const limits={id:80,work:120,workKey:160,name:200,tag:1000,note:1000,appearance:4000,text:50000,sourceText:50000};
     [...(data?.charaLibrary||[]),...(data?.history||[])].forEach(item=>Object.entries(limits).forEach(([k,max])=>{if(typeof item[k]==='string'&&item[k].length>max)throw new Error(k+'が文字数上限を超えています');}));
-    const out=originals.validateImportData(data);
+    const out=originals.validateImportData(data);if(data.parts!==undefined)out.parts=T3Parts.validate(data.parts);
     if(out.charaLibrary)out.charaLibrary.forEach((c,i)=>{const src=data.charaLibrary[i];c.aliases=Array.isArray(src.aliases)?src.aliases.filter(x=>typeof x==='string'):[];c.lastUsedAt=Number(src.lastUsedAt)||0;if(['manual','known-tag','candidate','unclassified'].includes(src.workSource))c.workSource=src.workSource;});
     if(out.history)out.history.forEach((h,i)=>{const src=data.history[i];if(typeof src.name==='string')h.name=src.name;if(typeof src.negative==='string')h.negative=src.negative;if(src.kind==='prompt')h.kind='prompt';});
     if(data.uxPrefs)out.uxPrefs={view:data.uxPrefs.view==='list'?'list':'work',sort:['work','recent','name','new','used'].includes(data.uxPrefs.sort)?data.uxPrefs.sort:'work',favFirst:!!data.uxPrefs.favFirst};
@@ -400,6 +400,7 @@ const UX = (() => {
     const writes=new Map();
     if(data.charaLibrary)writes.set(K.charaLib,merged(K.charaLib,data.charaLibrary,x=>x.id,2000));
     if(data.history)writes.set(K.hist,merged(K.hist,data.history,x=>x.id,500));
+    if(data.parts)writes.set(K.parts,merged(K.parts,data.parts,x=>x.id,1000));
     if(data.projects)writes.set(K.projects,merged(K.projects,data.projects,x=>x.id,500));
     if(data.userDict){const dict=mode==='replace'?{}:clone(getUserDict());for(const [g,items] of Object.entries(data.userDict)){const current=dict[g]||[],map=new Map(current.map(x=>[x.en,x]));for(const x of items){if(map.has(x.en)&&JSON.stringify(map.get(x.en))!==JSON.stringify(x))throw new Error('辞書の競合：'+g+' / '+x.en+'。追加統合では上書きしません');map.set(x.en,x);}if(map.size>3000)throw new Error('辞書の統合後上限超過');dict[g]=[...map.values()];}if(Object.keys(dict).length>300)throw new Error('辞書分類の統合後上限超過');writes.set(K.userDict,dict);}
     for(const [src,key] of [['styleNames',K.styles],['myPresets',K.myPresets],['favTags',K.favTags],['recentTags',K.recentTags]])if(data[src]){const list=mode==='replace'?data[src]:[...store.get(key,[]),...data[src]].filter((x,i,a)=>a.findIndex(y=>JSON.stringify(x)===JSON.stringify(y))===i);if(list.length>1000)throw new Error(src+'の統合後上限超過');writes.set(key,list);}
