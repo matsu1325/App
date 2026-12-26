@@ -20804,24 +20804,46 @@ const T3Parts=(()=>{
  light:['光',['light'],[]],camera:['カメラ',['camera','layout'],[]]};
  const keys=Object.keys(defs),copy=x=>JSON.parse(JSON.stringify(x)),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  const locked=k=>(state.t3.locks||'').split(',').includes(k);
- const panel=document.createElement('details');panel.id='parts';panel.className='t3-details';
+ const panel=document.createElement('div');panel.id='parts';
  panel.innerHTML=`<style>
- #parts .pr{display:grid;grid-template-columns:24px 99px minmax(0,1fr) 44px;align-items:center;gap:5px;padding:5px 0;border-bottom:1px solid #8883}
- #parts .pr input{width:18px;height:18px;accent-color:var(--gold)}
- #parts .pr select{min-width:0;width:100%;font-size:14px;padding:7px 3px}
- #parts .pr button{padding:7px 2px;font-size:13px}
- #parts .pr button[aria-pressed=true]{background:#b7924622;border-color:#b79246}
- #parts .pr button:disabled{opacity:.5}
- #parts .actions{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
- #parts p{line-height:1.6;font-size:13px}
- #parts .notice{font-size:13px;overflow-wrap:anywhere}
- </style><summary>部品・テンプレート</summary>
- <p>基本4項目は画風・人物・外見・光。🔓で固定を切り替え。保存で今の欄に名前を付け、一覧から選ぶとその欄だけ差し替えます。</p>
- <div class="actions"><button class="btn small" id="part-base">基本4項目を固定</button><button class="btn small" id="part-clear">全解除</button></div>
- <div id="part-rows"></div><p>左端にチェックした欄を、保存済みの別候補から選び直します。人物別の内容は登録順で対応します。固定は現在のフォームに適用されます。</p>
- <div class="actions"><button class="btn gold" id="part-shuffle">選択欄だけ再生成</button><button class="btn small" id="part-delete">テンプレ削除</button></div><div class="notice" role="status"></div>`;
+ #parts{margin:14px 0 20px}
+ #parts .ptop,.pbar,#partDialog .ptop{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+ #parts .ptop b,#partDialog .ptop b{margin-right:auto}
+ #parts .pgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}
+ #parts button,.pbar button,#partDialog button{font:inherit;font-size:13px;min-height:40px;cursor:pointer;border:1px solid var(--line,#645560);background:transparent;color:inherit;border-radius:10px;padding:6px 9px}
+ #parts .pgrid button{padding:9px;text-align:left;min-width:0;background:#a790b00d}
+ #parts .pgrid strong,#parts .pgrid small,#partDialog small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #parts .pgrid small{margin-top:5px;font-size:12px;opacity:.76}
+ #parts .pgrid [data-on=true],.pbar [aria-pressed=true]{border-color:#b9914f;background:#b9914f16}
+ #parts .pgrid [data-active=true]{outline:2px solid #df667e}
+ #parts .hint,#partDialog .hint{font-size:13px;line-height:1.6;margin:6px 0}
+ #parts .go,#partDialog .go{background:#ad364f;color:white;border-color:transparent}
+ .pbar{margin:7px 0 16px;gap:4px}
+ .pbar button[hidden]{display:none}
+ .pbar button{flex:1;min-height:44px;padding:5px 3px;white-space:nowrap}
+ .pbar button:disabled,#partDialog button:disabled{opacity:.42;cursor:default}
+ .pbar [data-save]{color:var(--gold)}
+ #partDialog{width:min(94vw,460px);max-height:82dvh;overflow:auto;margin:auto;background:var(--card,#221e27);color:inherit;border:1px solid var(--line,#625766);border-radius:16px;padding:18px}
+ #partDialog::backdrop{background:#0b0712bb}
+ #partDialog .item{border-top:1px solid #8884;padding:12px 0;overflow-wrap:anywhere}
+ #partDialog .sample{white-space:pre-wrap;overflow:auto;max-height:24vh;overflow-wrap:anywhere;font-size:14px;padding:10px;margin:8px 0;background:#998ca518;border-radius:9px}
+ #partDialog input[type=text]{width:100%;margin:8px 0;font-size:16px}
+ #partDialog label.choice{display:flex;align-items:center;gap:12px;min-height:44px}
+ #partDialog input[type=checkbox]{width:19px;height:19px}
+ #partDialog [role=status]{font-size:13px;color:var(--gold)}
+ </style>
+ <div class="ptop"><b>パーツを編集</b><span id="lock-count"></span></div>
+ <p class="hint">編集したいパーツをタップ。入力欄の下で固定・保存できます。</p>
+ <div class="pgrid"></div>
+ <div class="ptop"><button id="part-base">基本の4つを固定</button><button id="part-clear">全解除</button><button class="go" id="part-shuffle">まとめて変更</button></div>
+ <p class="hint">基本の4つは画風・人物・外見・光です。</p>`;
  $('#t3-request-label').before(panel);
- const rows={},list=()=>store.get(K.parts,[]),note=s=>panel.querySelector('.notice').textContent=s;
+ const shortcut=document.createElement('button');shortcut.type='button';shortcut.className='btn small';shortcut.textContent='パーツ一覧 ↓';
+ $('#ux-make').parentElement.after(shortcut);shortcut.style.marginTop='10px';
+ shortcut.onclick=()=>{if(state.mode!=='t3')switchMode('t3');panel.scrollIntoView({block:'center'})};
+ const charLabel=document.createElement('div');charLabel.className='lbl';charLabel.textContent='人物・キャラクター';$('#t3-add-character').parentElement.before(charLabel);
+ const dialog=document.createElement('dialog');dialog.id='partDialog';document.body.append(dialog);
+ const rows={},list=()=>store.get(K.parts,[]),note=s=>{if(dialog.open)dialog.querySelector('[role=status]').textContent=s;else toast(s)};
  function read(k,t=state.t3){
   const [,fields,sub]=defs[k],pick=(o,fs)=>Object.fromEntries(fs.map(f=>[f,o[f]??'']));
   const people=sub.length?t.people.map(p=>pick(p,sub)):[];
@@ -20850,21 +20872,24 @@ const T3Parts=(()=>{
   }
   return items
  }
- function refresh(){
-  const all=list();
-  for(const k of keys){
-   const r=rows[k],arr=all.filter(x=>x.key===k);
-   r.select.replaceChildren(new Option(arr.length?'選択（'+arr.length+'）':'未保存',''),...arr.map(x=>new Option(x.name,x.id)))
-  }
- }
+ let saved=list();
+ function refresh(){saved=list();update()}
+ const sample=data=>{
+  const text=v=>typeof v==='string'?v:Array.isArray(v)?v.map(x=>x.text||x).join('、'):v===true?'LoRA':'';
+  const lines=Object.values(data.values).map(text).filter(Boolean);
+  data.people.forEach((p,i)=>{const parts=[...new Set(Object.entries(p).filter(([k])=>k!=='id').map(([,v])=>text(v)).filter(Boolean))];if(parts.length)lines.push('人物'+(i+1)+'　'+parts.join(' / '))});
+  return lines.join('\n')
+ };
  function update(){
   const locks=keys.filter(locked);
-  panel.querySelector('summary').textContent='部品・テンプレート　固定 '+locks.length+'/9';
+  $('#lock-count').textContent='固定 '+locks.length+' / 9';
   for(const k of keys){
-   let on=locked(k),r=rows[k];
-   r.lock.textContent=(on?'🔒 ':'🔓 ')+defs[k][0];r.lock.setAttribute('aria-pressed',String(on));
-   if(on)r.check.checked=false;
-   r.check.disabled=r.select.disabled=on;
+   const on=locked(k),r=rows[k],count=saved.filter(a=>a.key===k).length;
+   r.lock.textContent=on?'🔒 解除':'固定する';r.lock.setAttribute('aria-pressed',String(on));
+   r.jump.dataset.on=on;r.jump.firstChild.textContent=(on?'🔒 ':'')+defs[k][0];
+   r.jump.lastChild.textContent=sample(read(k)).replace(/\n/g,' · ')||(on?'空欄で固定':'＋ 入力');
+   r.load.textContent='呼び出す '+count;r.load.hidden=!count;r.roll.hidden=on||count<2;
+   r.save.disabled=!sample(read(k));r.save.textContent='保存';
    for(const f of defs[k][1]){const el=$('#t3-'+f);if(el)el.disabled=on}
    for(const f of defs[k][2])document.querySelectorAll('[data-person-field="'+f+'"]').forEach(el=>el.disabled=on)
   }
@@ -20885,38 +20910,90 @@ const T3Parts=(()=>{
    }
    for(const k of keys)if(locked(k)&&!same(read(k),read(k,t)))throw Error('固定欄に影響するため中止しました');
   }catch(e){return note(e.message)}
-  UX.checkpoint();state.t3=t;syncT3UI();render();note('反映済み　'+chosen.map(x=>defs[x.key][0]+'「'+x.name+'」').join('、'))
+  UX.checkpoint();state.t3=t;syncT3UI();render();if(dialog.open)dialog.close();note('反映済み　'+chosen.map(x=>defs[x.key][0]+'「'+x.name+'」').join('、'))
+ } function button(parent,label,fn,cls=''){
+  const b=document.createElement('button');b.type='button';b.textContent=label;b.className=cls;b.onclick=fn;parent.append(b);return b
  }
- for(const k of keys){
-  const name=defs[k][0],row=document.createElement('div');row.className='pr';row.dataset.part=k;
-  row.innerHTML='<input type="checkbox" aria-label="'+name+'を再生成"><button class="btn small"></button><select aria-label="'+name+'テンプレート"></select><button class="btn small" aria-label="'+name+'を保存">保存</button>';
-  const [check,lock,select,save]=row.children;rows[k]={check,lock,select};
-  lock.onclick=()=>setLocks(keys.filter(x=>x===k?!locked(x):locked(x)));
-  save.onclick=()=>{
-   const title=prompt(name+'テンプレートの名前')?.trim();if(!title)return;
-   const all=list(),a=all.find(x=>x.key===k&&x.name===title);
-   if(a&&!confirm('「'+title+'」を上書きしますか？'))return;
-   if(a)a.data=read(k);else all.push({key:k,name:title,id:crypto.randomUUID(),data:read(k)});
-   try{if(store.set(K.parts,validate(all))){refresh();note(name+'「'+title+'」を保存しました')}else note('保存できませんでした')}catch(e){note(e.message)}
-  };
-  select.onchange=()=>{const a=list().find(x=>x.id===select.value&&x.key===k);select.value='';if(a)apply([a])};
-  $('#part-rows').append(row)
+ function tag(parent,kind,text,cls=''){
+  const e=document.createElement(kind);e.textContent=text;e.className=cls;parent.append(e);return e
  }
- $('#part-base').onclick=()=>setLocks(['style','character','appearance','light']);
- $('#part-clear').onclick=()=>setLocks([]);
- $('#part-shuffle').onclick=()=>{
-  const chosen=[],all=list();
-  for(const k of keys.filter(k=>rows[k].check.checked&&!locked(k))){
-   const opts=all.filter(x=>x.key===k&&!same(x.data,read(k))&&(!x.data.people.length||k==='character'||x.data.people.length===state.t3.people.length));
-   if(!opts.length)return note(defs[k][0]+'に別候補がありません。保存を追加してください。変更はありません。');
+ function open(title){
+  dialog.replaceChildren();const top=tag(dialog,'div','','ptop');tag(top,'b',title);button(top,'閉じる',()=>dialog.close());
+  const body=tag(dialog,'div','');tag(dialog,'div','').setAttribute('role','status');
+  if(!dialog.open)dialog.showModal();dialog.scrollTop=0;return body
+ }
+ function jump(k){
+  const anchor=rows[k].anchor;
+  for(const e of panel.querySelectorAll('[data-active]'))delete e.dataset.active;
+  rows[k].jump.dataset.active=true;
+  let a=anchor;while(a){if(a.tagName==='DETAILS')a.open=true;a=a.parentElement}
+  requestAnimationFrame(()=>{anchor.scrollIntoView({block:'center'});anchor.animate?.([{outline:'2px solid #df667e'},{outline:'2px solid transparent'}],{duration:1300})})
+ }
+ function savePart(k){
+  const data=read(k),name=defs[k][0],body=open(name+'を保存');
+  const value=sample(data);
+  if(!value){tag(body,'p','まだ入力がありません。先に'+name+'を入力してください。','hint');button(body,'入力欄へ',()=>{dialog.close();jump(k)},'go');return}
+  tag(body,'div',value,'sample');
+  const label=tag(body,'label','テンプレート名'),input=document.createElement('input');
+  input.type='text';input.placeholder='例：'+({outfit:'白シャツとデニム',pose:'肩越しに振り返る',style:'漫画の扉絵'}[k]||name+' 01');input.maxLength=80;label.append(input);
+  const b=button(body,'保存する',()=>{
+   const title=input.value.trim();if(!title){note('名前を入力してください');input.focus();return}
+   const all=list(),old=all.find(a=>a.key===k&&a.name===title);
+   if(old&&!confirm('「'+title+'」を上書きしますか？'))return;
+   if(old)old.data=data;else all.push({id:crypto.randomUUID(),key:k,name:title,data});
+   try{if(!store.set(K.parts,validate(all)))return note('保存できませんでした');dialog.close();refresh();toast(name+'「'+title+'」を保存しました')}catch(e){note(e.message)}
+  },'go');
+  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();b.click()}};
+  input.focus()
+ }
+ function loadPart(k){
+  const name=defs[k][0],body=open(name+'のテンプレート'),arr=list().filter(a=>a.key===k);
+  if(!arr.length){tag(body,'p','保存済みの'+name+'はありません。入力した内容を保存すると、ここから呼び出せます。','hint');button(body,'今の'+name+'を保存',()=>savePart(k),'go');return}
+  if(locked(k))tag(body,'p','固定中です。解除すると差し替えられます。','hint');
+  for(const a of arr.reverse()){
+   const item=tag(body,'div','','item');tag(item,'strong',a.name);tag(item,'div',sample(a.data)||'空欄','sample');
+   const bar=tag(item,'div','','ptop');
+   button(bar,'この内容を使う',()=>apply([a]),'go').disabled=locked(k);
+   button(bar,'削除',()=>{if(confirm('「'+a.name+'」を削除しますか？')&&store.set(K.parts,list().filter(x=>x.id!==a.id))){refresh();loadPart(k)}})
+  }
+ }
+ function choices(k){return list().filter(a=>a.key===k&&!same(a.data,read(k))&&(!a.data.people.length||k==='character'||a.data.people.length===state.t3.people.length))}
+ function roll(ks){
+  const chosen=[];
+  for(const k of ks){
+   const opts=choices(k);if(!opts.length)return note(defs[k][0]+'の別候補を保存してください');
    chosen.push(opts[Math.floor(Math.random()*opts.length)])
   }
-  if(chosen.length)apply(chosen);else note('左端のチェックで再生成する欄を選んでください')
- };
- $('#part-delete').onclick=()=>{
-  const all=list();if(!all.length)return note('保存済みテンプレートがありません');
-  const s=prompt('削除する番号を入力\n'+all.map((x,i)=>(i+1)+'　'+defs[x.key][0]+'／'+x.name).join('\n'));
-  const a=all[Number(s)-1];if(a&&confirm('「'+a.name+'」を削除しますか？')&&store.set(K.parts,all.filter(x=>x!==a))){refresh();note('削除しました')}
+  if(!chosen.length)return note('変更したいパーツを選んでください');
+  apply(chosen)
+ }
+ for(const k of keys){
+  const name=defs[k][0],jumpBtn=button(panel.querySelector('.pgrid'),'',()=>jump(k));
+  jumpBtn.dataset.part=k;tag(jumpBtn,'strong','');tag(jumpBtn,'small','');
+  const anchor=k==='character'?$('#t3-add-character'):$('#t3-'+k);
+  const end=k==='character'?$('#ux-people'):k==='style'?$('#t3-styleDetail'):k==='camera'?$('#t3-layout'):anchor;
+  const bar=document.createElement('div');bar.className='pbar';bar.dataset.for=k;
+  end.after(bar);
+  const lock=button(bar,'',()=>setLocks(keys.filter(x=>x===k?!locked(x):locked(x))));
+  const save=button(bar,'保存',()=>savePart(k));save.dataset.save='';
+  const load=button(bar,'',()=>loadPart(k));
+  const random=button(bar,'別候補',()=>{if(choices(k).length)roll([k]);else loadPart(k)});
+  button(bar,'一覧へ',()=>panel.scrollIntoView({block:'center'}));
+  rows[k]={jump:jumpBtn,anchor,lock,save,load,roll:random}
+ }
+ $('#part-base').onclick=()=>setLocks(keys.filter(k=>locked(k)||['style','character','appearance','light'].includes(k)));
+ $('#part-clear').onclick=()=>setLocks([]);
+ $('#part-shuffle').onclick=()=>{
+  const body=open('まとめて変更'),checks=[];
+  tag(body,'p','選んだパーツだけ、保存済みの別候補にランダムで差し替えます。','hint');
+  keys.forEach(k=>{
+   const n=choices(k).length,label=tag(body,'label','','choice'),input=document.createElement('input');
+   input.type='checkbox';input.disabled=locked(k)||!n;label.append(input);
+   tag(label,'span',defs[k][0]+'　'+(locked(k)?'🔒 固定中':n?n+' 候補':'別候補なし'));
+   checks.push([k,input])
+  });
+  if(checks.some(([,el])=>!el.disabled))button(body,'選んだパーツを変更',()=>roll(checks.filter(([,el])=>el.checked).map(([k])=>k)),'go');
+  else{tag(body,'p','例：衣装に「私服」と「スーツ」を保存すると、ここで衣装を選べます。','hint');button(body,'衣装の入力欄へ',()=>{dialog.close();jump('outfit')},'go')}
  };
  let held=null;
  function guard(){
@@ -20939,7 +21016,7 @@ const T3Parts=(()=>{
  const sync=syncT3UI,paint=render;
  syncT3UI=function(){guard();sync();update()};
  render=function(){if(guard())sync();paint();update()};
- panel.ontoggle=()=>{if(panel.open)refresh()};
+ window.addEventListener('storage',e=>{if(e.key===K.parts)refresh()});
  refresh();update();return {locked,validate,update}
 })();
 
