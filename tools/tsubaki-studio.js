@@ -23,12 +23,18 @@
  #tsStudio output{display:block;white-space:pre-line;overflow-wrap:anywhere;color:#bcd2db;margin:12px 0}
  #tsStudio small{color:#bcd2db}
  @media(max-width:720px){#tsStudio main{grid-template-columns:100%;grid-template-rows:48% 52%}#tsStudio header,#tsStudio footer{padding:5px}#tsStudio{font-size:13px}}
+ #tsStudio #gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:7px 0}
+ #tsStudio #gallery button{padding:4px;font-size:12px}
+ #tsStudio #gallery canvas{width:100%;display:block;pointer-events:none;margin-bottom:4px}
+ #tsStudio #gallery [aria-pressed=true]{border-color:#8fe1cb;color:#8fe1cb;background:#173c39}
+ #tsStudio button:disabled{opacity:.45}
  </style>
  <header><strong>◇ 撮影スタジオ</strong><button id="save">保存</button><button id="load">読込</button><button id="close" aria-label="閉じる">✕</button></header>
  <main><section><canvas></canvas></section><aside>
  <div class="strip"><select id="who" aria-label="人物"></select><button id="plus">＋人物</button><button id="minus">削除</button></div>
  <small>背景をドラッグで回転。緑の手首・足首をドラッグして姿勢を調整（IK）。</small>
- <details open><summary>ポーズと体格</summary><select id="preset"><option>直立</option><option>手を振る</option><option>座る</option><option>両手を上げる</option><option>歩く</option></select>
+ <details open><summary>ポーズと体格</summary><select id="category" aria-label="分類"></select> <select id="preset" aria-label="ポーズ一覧"></select>
+ <div id="gallery"></div><button id="flip">左右反転</button> <button id="revert">変更前に戻す</button>
  <div id="body"></div></details>
  <details open><summary>関節の角度（FK）</summary><select id="joint"><option>右腕</option><option>左腕</option><option>右脚</option><option>左脚</option></select>
  <select id="hand"><option>自然な手</option><option>開く</option><option>握る</option><option>指差し</option></select><div id="angles"></div></details>
@@ -43,6 +49,7 @@
  const neutral=()=>[[8,0,8,0],[8,0,8,0],[3,0,4,0],[3,0,4,0]];
  const figure=(id,name,x)=>({id,name,x,z:0,height:170,width:100,turn:0,neck:0,lean:0,preset:0,arms:neutral(),hands:[0,0]});
  let people=[],cam=camera(),index=0,j=0,handles=[],drag,prior='',result;
+ const getCamera=()=>cam,getPeople=()=>people;
  const current=()=>people[index],msg=t=>q('#status').textContent=t;
  function controls(id,obj,list){
   q(id).replaceChildren();
@@ -60,13 +67,16 @@
   controls('#body',p,[['x','左右 cm',-220,220],['z','前後 cm',-150,150],['height','身長 cm',125,210],['width','幅 %',70,140],['turn','体の向き',-180,180],['neck','首の回旋',-85,85],['lean','前傾',-40,70]]);
   controls('#angles',p.arms[j],[[0,'横開き',-90,180],[1,'前後',-180,180],[2,j<2?'肘':'膝',0,155],[3,'ひねり',-180,180]]);
   controls('#lens',cam,[['mm','焦点 mm',14,200],['dist','距離 cm',150,1500],['target','注視高',0,200],['az','方位',-180,180],['el','仰俯角',-85,85],['roll','傾き',-90,90]]);
-  draw()
+  q('#revert').disabled=!history.has(p);tiles();draw()
  }
- function draw(clean=false){
+ function draw(clean=false,thumb=null){
+  const c=thumb?.canvas||q('section canvas'),ctx=c.getContext('2d');
+  const cam=thumb?{...camera(),ratio:'1:1',az:thumb.p.preset===16?-34:26,el:7,dist:335,target:catalog[thumb.p.preset].group==='座り'?64:98}:getCamera();
+  const people=thumb?[thumb.p]:getPeople();
   const [w,h]=cam.ratio.split(':').map(Number),box=c.parentElement;
   const unit=Math.min(box.clientWidth/w,box.clientHeight/h);
-  c.style.width=w*unit+'px';c.style.height=h*unit+'px';
-  const k=(clean?1800:1100)/Math.max(w,h);c.width=w*k;c.height=h*k;
+  if(!thumb){c.style.width=w*unit+'px';c.style.height=h*unit+'px'}
+  const k=(thumb?200:clean?1800:1100)/Math.max(w,h);c.width=w*k;c.height=h*k;
   const W=c.width,H=c.height,F=cam.mm*Math.max(W,H)/36;
   function project(v){
    const [x,y,z]=rot(rot(yaw(sub(v,[0,cam.target,0]),-cam.az),1,2,-cam.el),0,1,-cam.roll);
@@ -74,7 +84,7 @@
    return [W/2+x*scale,H/2-y*scale,scale,cam.dist-z]
   }
   ctx.fillStyle='#293945';ctx.fillRect(0,0,W,H);ctx.lineCap='round';
-  let parts=[],poses=[],warnings=new Set(),centers=[];handles=[];
+  let parts=[],poses=[],warnings=new Set(),centers=[];if(!thumb)handles=[];
   function stroke(a,b,r,color){ctx.strokeStyle=color;ctx.lineWidth=r;ctx.beginPath();ctx.moveTo(...a.slice(0,2));ctx.lineTo(...b.slice(0,2));ctx.stroke()}
   if(!clean)for(let n=1;n<3;n++){stroke([W*n/3,0],[W*n/3,H],1,'#52616c');stroke([0,H*n/3],[W,H*n/3],1,'#52616c')}
   people.forEach((p,i)=>{
@@ -109,16 +119,19 @@
      desc.push(side+' arm '+(end[1]>a[1]+10?'raised':end[1]<a[1]-38?'lowered':end[2]>25?'reaching forward':'held out')+(p.arms[n][2]>35?', elbow bent':'')+['',', palm open',', fist clenched',', index finger pointing'][hand])
     }else{bone(end,add(end,[0,-2,13]),5);if(p.arms[n][2]>30)desc.push(side+' knee bent')}
     const at=project(world(end));
-    if(i===index)handles.push({at,n,a,p,world,end,limb});
+    if(!thumb&&i===index)handles.push({at,n,a,p,world,end,limb});
    });
    let angle=((cam.az-p.turn+540)%360)-180;
    let view=Math.abs(angle)<25?'front':Math.abs(angle)>155?'back':(angle>0?'left':'right')+(Math.abs(angle)<65?' front three-quarter':Math.abs(angle)>115?' rear three-quarter':' side');
+   const template=catalog[p.preset];
+   const exact=template&&[false,true].some(f=>p.lean===template.lean&&p.neck===(f?-1:1)*template.neck&&p.arms.every((a,i)=>a.every((v,k)=>v===template.arms[f?i^1:i][k]*(f&&k===3?-1:1)))&&p.hands.every((h,i)=>h===template.hands[f?1-i:i]));
    const pos=project(centers[i])[0]/W;
-   poses.push((p.preset===2&&hip<60?'Seated':hip<60?'Crouching': 'Standing')+', viewed from the '+view+', '+desc.join(', ')+(people.length>1?(pos<.42?', on the left':pos>.58?', on the right':', in the center')+' of the frame':'')+'.')
+   poses.push((exact?template.en:catalog[p.preset]?.group==='座り'&&hip<60?'Seated':hip<60?'Crouching': 'Standing')+', viewed from the '+view+', '+desc.join(', ')+(people.length>1?(pos<.42?', on the left':pos>.58?', on the right':', in the center')+' of the frame':'')+'.')
   });
   centers.forEach((v,i)=>centers.slice(i+1).forEach(t=>{if(Math.hypot(...sub(t,v))<32)warnings.add('胴体が重なる可能性あり')}));
   parts.sort((a,b)=>b.z-a.z).forEach(({A,B,r,col})=>{stroke(A,B,r+3,'#162632');stroke(A,B,r,col);stroke(A,B,r*.62,'#ffffff22')});
   if(!clean)for(const {at} of handles){let size=Math.max(24,15*W/Math.max(1,w*unit));stroke(at,at,size,'#164942');stroke(at,at,size*.68,'#49ffbd')}
+  if(thumb)return;
   let lens=cam.mm+'mm lens, '+(cam.el>12?'high angle':cam.el< -12?'low angle':'eye-level view')+(cam.roll?', camera tilted '+cam.roll+' degrees':'')+', '+cam.ratio+' aspect ratio.';
   result={poses,lens};q('output').textContent=poses.map((v,i)=>people[i].name+' — '+v).join('\n')+'\n'+lens;q('#warning').textContent=[...warnings].join(' / ');
   return project
@@ -152,14 +165,69 @@
   }
   sync()
  };
- q('#preset').onchange=e=>{
-  let p=current(),m=p.preset=e.target.selectedIndex;p.arms=neutral();p.hands=[0,0];
-  if(m===1){p.arms[0]=[110,0,65,90];p.hands[0]=1}
-  if(m===2)p.arms=[[8,35,55,0],[8,35,55,0],[0,90,90,0],[0,90,90,0]];
-  if(m===3)p.arms[0]=p.arms[1]=[165,0,0,0];
-  if(m===4)p.arms=[[8,25,10,0],[8,-25,10,0],[0,-20,12,0],[0,25,10,0]];
-  p.arms=p.arms.map(a=>a.slice());sync()
+ // Keep indices 0–4 compatible with poseStudio.v1.
+ const arm=[8,0,8],leg=[3,0,4],sit=[0,90,90],lap=[5,22,65],up=[165,0,0],wide=[24,0,0],low=[6,72,135];
+ const catalog=[];
+ function pose(group,name,en,a=arm,b=a,l=leg,r=l,lean=0,neck=0,hands=[0,0]){
+  catalog.push({group,name,en,arms:[a,b,l,r].map(v=>[...v,v[3]??0].slice(0,4)),lean,neck,hands});
+ }
+ pose('立ち','直立','Standing upright',arm);
+ pose('仕草','手を振る','Waving', [110,0,65,-90],arm,leg,leg,0,0,[1,0]);
+ pose('座り','椅子に座る','Seated',lap,lap,sit);
+ pose('仕草','ばんざい','Raising both arms',up);
+ pose('動き','歩く','Walking',[8,25,10],[8,-25,10],[0,-20,12],[0,25,10]);
+ pose('立ち','足を開く','Standing with feet apart',[16,0,5],[16,0,5],wide);
+ pose('立ち','横を向く','Standing and looking sideways',arm,arm,leg,leg,0,68);
+ pose('立ち','片脚重心','Standing with weight on one leg',arm,arm,leg,[10,16,32],0,-18);
+ pose('立ち','お辞儀','Bowing',[9,0,0],[9,0,0],leg,leg,43);
+ pose('立ち','背伸び','Stretching overhead',[176,0,2],[176,0,2],leg,leg,-10);
+ pose('座り','前かがみ','Seated leaning forward',[8,6,65],[8,6,65],sit,sit,28);
+ pose('座り','もたれる','Sitting back',[12,10,60],[12,10,60],[0,90,65],[0,90,65],-22);
+ pose('座り','脚を伸ばす','Sitting on the floor with legs extended',[16,-15,0],[16,-15,0],[4,90,0],[4,90,0],-14);
+ pose('座り','片膝を立てる','Sitting with one knee raised',[8,65,33],lap,[0,145,110],[0,90,0],-5);
+ pose('座り','横を見る','Seated looking sideways',lap,lap,sit,sit,0,-65);
+ pose('仕草','両腕を広げる','Spreading both arms',[90,0,0]);
+ pose('仕草','前を指す','Pointing forward',[0,88,0],arm,leg,leg,0,0,[3,0]);
+ pose('仕草','横を指す','Pointing sideways',[90,0,0],arm,leg,leg,0,-72,[3,0]);
+ pose('仕草','ガッツポーズ','Celebrating with clenched fists',[65,0,95,-90],[65,0,95,90],wide,wide,0,0,[2,2]);
+ pose('仕草','差し出す','Offering both hands',[6,12,78],[6,12,78],leg,leg,9,0,[1,1]);
+ pose('動き','走る','Running',[8,36,86],[8,-58,62],[0,-25,50],[0,65,68],22);
+ pose('動き','しゃがむ','Squatting',[10,78,8],[10,78,8],low,low,30);
+ pose('動き','構える','In a boxing stance',[8,35,109],[8,48,82],[4,22,44],[4,8,38],12,0,[2,2]);
+ pose('動き','前蹴り','Kicking forward',[36,-15,15],[38,22,35],[0,85,6],leg,-12);
+ const picker=q('#preset'),gallery=q('#gallery'),group=q('#category'),history=new WeakMap();
+ picker.replaceChildren(...catalog.map((v,i)=>new Option(v.name,i)));
+ group.replaceChildren(...Array.from(new Set(catalog.map(v=>v.group)),v=>new Option(v,v)));
+ function snapshot(p){return structuredClone({arms:p.arms,hands:p.hands,lean:p.lean,neck:p.neck,preset:p.preset})}
+ function applyPose(i){
+  const p=current(),v=catalog[i];history.set(p,snapshot(p));
+  Object.assign(p,snapshot(v),{preset:i});sync()
+ }
+ function tiles(){
+  const selected=catalog[current().preset];
+  if(selected)group.value=selected.group;
+  showGroup()
+ }
+ function showGroup(){
+  for(const b of gallery.children){
+   const i=+b.value;b.hidden=catalog[i].group!==group.value;
+   b.setAttribute('aria-pressed',i===current().preset?'true':'false');
+   if(!b.hidden&&!b.firstChild.dataset.ready){
+    const p=figure(null,'',0);Object.assign(p,snapshot(catalog[i]),{preset:i});
+    draw(true,{p,canvas:b.firstChild});b.firstChild.dataset.ready='1'
+   }
+  }
+ }
+ catalog.forEach((v,i)=>{
+  const b=document.createElement('button');b.value=i;b.type='button';
+  b.append(document.createElement('canvas'),v.name);b.onclick=()=>applyPose(i);gallery.append(b)
+ });
+ group.onchange=showGroup;picker.onchange=()=>applyPose(picker.selectedIndex);
+ q('#flip').onclick=()=>{
+  const p=current();history.set(p,snapshot(p));p.neck*=-1;p.hands.reverse();
+  p.arms=[1,0,3,2].map(i=>{const [a,b,c,r]=p.arms[i];return [a,b,c,-r]});sync()
  };
+ q('#revert').onclick=()=>{let p=current(),v=history.get(p);if(v){history.delete(p);Object.assign(p,v);sync()}};
  q('#joint').onchange=e=>{j=e.target.selectedIndex;sync()};
  q('#who').onchange=e=>{index=e.target.selectedIndex;sync()};
  q('#hand').onchange=e=>{current().hands[j]=e.target.selectedIndex;draw()};
