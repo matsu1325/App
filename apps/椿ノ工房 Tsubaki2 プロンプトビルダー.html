@@ -20995,6 +20995,59 @@ Not anime screenshot style, not photorealistic, not overly glossy, and not gener
   button(bar,'一覧へ',()=>panel.scrollIntoView({block:'center'}));
   rows[k]={jump:jumpBtn,anchor,lock,save,load,roll:random}
  }
+ const women=[["僕のヒーローアカデミア", "My Hero Academia", "ヒロアカ", [["麗日お茶子", "Ochaco Uraraka"], ["蛙吹梅雨", "Tsuyu Asui"], ["八百万百", "Momo Yaoyorozu"], ["耳郎響香", "Kyoka Jiro"], ["芦戸三奈", "Mina Ashido"], ["葉隠透", "Toru Hagakure"], ["トガヒミコ", "Himiko Toga"], ["ミルコ", "Mirko"], ["波動ねじれ", "Nejire Hado"], ["発目明", "Mei Hatsume"]]], ["チェンソーマン", "Chainsaw Man", "チェンソー", [["マキマ", "Makima"], ["パワー", "Power"], ["レゼ", "Reze"], ["東山コベニ", "Kobeni Higashiyama"], ["姫野", "Himeno"], ["三鷹アサ", "Asa Mitaka"], ["ヨル", "Yoru"], ["ナユタ", "Nayuta"], ["クァンシ", "Quanxi"], ["沢渡アカネ", "Akane Sawatari"]]], ["NARUTO", "Naruto", "ナルト", [["春野サクラ", "Sakura Haruno"], ["日向ヒナタ", "Hinata Hyuga"], ["山中いの", "Ino Yamanaka"], ["テンテン", "Tenten"], ["テマリ", "Temari"], ["綱手", "Tsunade"], ["うずまきクシナ", "Kushina Uzumaki"], ["小南", "Konan"]]], ["ONE PIECE", "One Piece", "ワンピース", [["ナミ", "Nami"], ["ニコ・ロビン", "Nico Robin"], ["ボア・ハンコック", "Boa Hancock"], ["ネフェルタリ・ビビ", "Nefertari Vivi"], ["ペローナ", "Perona"], ["たしぎ", "Tashigi"], ["しらほし", "Shirahoshi"], ["ジュエリー・ボニー", "Jewelry Bonney"], ["シャーロット・プリン", "Charlotte Pudding"]]], ["BLEACH", "Bleach", "ブリーチ", [["朽木ルキア", "Rukia Kuchiki"], ["井上織姫", "Orihime Inoue"], ["四楓院夜一", "Yoruichi Shihoin"], ["松本乱菊", "Rangiku Matsumoto"], ["砕蜂", "Soi Fon"], ["卯ノ花烈", "Retsu Unohana"], ["雛森桃", "Momo Hinamori"], ["ネリエル", "Nelliel Tu Odelschwanck"]]], ["呪術廻戦", "Jujutsu Kaisen", "じゅじゅつ", [["釘崎野薔薇", "Nobara Kugisaki"], ["禪院真希", "Maki Zenin"], ["禪院真依", "Mai Zenin"], ["家入硝子", "Shoko Ieiri"], ["三輪霞", "Kasumi Miwa"], ["冥冥", "Mei Mei"], ["九十九由基", "Yuki Tsukumo"], ["庵歌姫", "Utahime Iori"]]], ["鬼滅の刃", "Demon Slayer: Kimetsu no Yaiba", "きめつ", [["竈門禰豆子", "Nezuko Kamado"], ["胡蝶しのぶ", "Shinobu Kocho"], ["栗花落カナヲ", "Kanao Tsuyuri"], ["甘露寺蜜璃", "Mitsuri Kanroji"], ["堕姫", "Daki"], ["珠世", "Tamayo"]]], ["ドラゴンボール", "Dragon Ball", "DB", [["ブルマ", "Bulma"], ["チチ", "Chi-Chi"], ["人造人間18号", "Android 18"], ["ビーデル", "Videl"], ["ランチ", "Launch"]]], ["HUNTER×HUNTER", "Hunter x Hunter", "ハンターハンター", [["ビスケット＝クルーガー", "Biscuit Krueger"], ["マチ", "Machi Komacine"], ["シズク", "Shizuku Murasaki"], ["パクノダ", "Pakunoda"], ["コムギ", "Komugi"], ["メンチ", "Menchi"]]], ["ジョジョの奇妙な冒険", "JoJo's Bizarre Adventure", "ジョジョ", [["空条徐倫", "Jolyne Cujoh"], ["エルメェス・コステロ", "Ermes Costello"], ["トリッシュ・ウナ", "Trish Una"], ["リサリサ", "Lisa Lisa"], ["山岸由花子", "Yukako Yamagishi"], ["広瀬康穂", "Yasuho Hirose"]]], ["鋼の錬金術師", "Fullmetal Alchemist", "ハガレン", [["ウィンリィ・ロックベル", "Winry Rockbell"], ["リザ・ホークアイ", "Riza Hawkeye"], ["オリヴィエ・ミラ・アームストロング", "Olivier Mira Armstrong"], ["ラスト", "Lust"], ["ランファン", "Lan Fan"]]], ["進撃の巨人", "Attack on Titan", "進撃", [["ミカサ・アッカーマン", "Mikasa Ackerman"], ["アニ・レオンハート", "Annie Leonhart"], ["ヒストリア・レイス", "Historia Reiss"], ["サシャ・ブラウス", "Sasha Blouse"], ["ピーク・フィンガー", "Pieck Finger"], ["ユミル", "Ymir"]]], ["東京喰種", "Tokyo Ghoul", "東京グール", [["霧嶋董香", "Touka Kirishima"], ["神代利世", "Rize Kamishiro"], ["笛口雛実", "Hinami Fueguchi"], ["真戸暁", "Akira Mado"]]], ["DEATH NOTE", "Death Note", "デスノート", [["弥海砂", "Misa Amane"], ["南空ナオミ", "Naomi Misora"], ["高田清美", "Kiyomi Takada"]]], ["ベルセルク", "Berserk", "三浦建太郎", [["キャスカ", "Casca"], ["ファルネーゼ", "Farnese"], ["シールケ", "Schierke"], ["シャルロット", "Charlotte"]]], ["ドロヘドロ", "Dorohedoro", "林田球", [["ニカイドウ", "Nikaido"], ["能井", "Noi"], ["恵比寿", "Ebisu"]]], ["SLAM DUNK", "Slam Dunk", "スラムダンク", [["赤木晴子", "Haruko Akagi"], ["彩子", "Ayako"]]], ["ハイキュー!!", "Haikyu!!", "ハイキュー", [["清水潔子", "Kiyoko Shimizu"], ["谷地仁花", "Hitoka Yachi"], ["田中冴子", "Saeko Tanaka"]]], ["ワンパンマン", "One-Punch Man", "村田雄介", [["戦慄のタツマキ", "Tatsumaki"], ["地獄のフブキ", "Fubuki"], ["サイコス", "Psykos"]]], ["ダンダダン", "Dandadan", "龍幸伸", [["綾瀬桃", "Momo Ayase"], ["白鳥愛羅", "Aira Shiratori"], ["綾瀬星子", "Seiko Ayase"], ["バモラ", "Vamola"]]], ["攻殻機動隊", "Ghost in the Shell", "士郎正宗", [["草薙素子", "Motoko Kusanagi"]]], ["銃夢", "Battle Angel Alita", "ガンム", [["ガリィ", "Alita"]]], ["風の谷のナウシカ", "Nausicaa of the Valley of the Wind", "宮崎駿", [["ナウシカ", "Nausicaa"], ["クシャナ", "Kushana"]]], ["葬送のフリーレン", "Frieren: Beyond Journey's End", "フリーレン", [["フリーレン", "Frieren"], ["フェルン", "Fern"], ["ユーベル", "Ubel"], ["アウラ", "Aura the Guillotine"], ["ゼーリエ", "Serie"], ["フランメ", "Flamme"], ["カンネ", "Kanne"], ["ラヴィーネ", "Lawine"]]], ["ダンジョン飯", "Delicious in Dungeon", "九井諒子", [["マルシル", "Marcille Donato"], ["ファリン", "Falin Touden"], ["イヅツミ", "Izutsumi"], ["ナマリ", "Namari"]]], ["メイドインアビス", "Made in Abyss", "アビス", [["リコ", "Riko"], ["プルシュカ", "Prushka"], ["オーゼン", "Ozen"], ["ライザ", "Lyza"]]], ["化物語", "Bakemonogatari", "物語シリーズ 大暮維人", [["戦場ヶ原ひたぎ", "Hitagi Senjougahara"], ["羽川翼", "Tsubasa Hanekawa"], ["神原駿河", "Suruga Kanbaru"], ["八九寺真宵", "Mayoi Hachikuji"], ["千石撫子", "Nadeko Sengoku"], ["忍野忍", "Shinobu Oshino"], ["阿良々木火憐", "Karen Araragi"], ["阿良々木月火", "Tsukihi Araragi"]]], ["天上天下", "Tenjho Tenge", "大暮維人", [["棗真夜", "Maya Natsume"], ["棗亜夜", "Aya Natsume"]]], ["エア・ギア", "Air Gear", "大暮維人", [["野山野林檎", "Ringo Noyamano"], ["シムカ", "Simca"], ["野山野梨花", "Rika Noyamano"]]], ["【推しの子】", "Oshi no Ko", "推しの子", [["星野アイ", "Ai Hoshino"], ["星野ルビー", "Ruby Hoshino"], ["有馬かな", "Kana Arima"], ["黒川あかね", "Akane Kurokawa"], ["MEMちょ", "MEM-cho"]]], ["かぐや様は告らせたい", "Kaguya-sama: Love Is War", "かぐや様", [["四宮かぐや", "Kaguya Shinomiya"], ["藤原千花", "Chika Fujiwara"], ["早坂愛", "Ai Hayasaka"], ["伊井野ミコ", "Miko Iino"], ["子安つばめ", "Tsubame Koyasu"]]], ["SPY×FAMILY", "Spy x Family", "スパイファミリー", [["ヨル・フォージャー", "Yor Forger"], ["アーニャ・フォージャー", "Anya Forger"], ["フィオナ・フロスト", "Fiona Frost"], ["ベッキー・ブラックベル", "Becky Blackbell"], ["シルヴィア・シャーウッド", "Sylvia Sherwood"]]], ["その着せ替え人形は恋をする", "My Dress-Up Darling", "着せ恋", [["喜多川海夢", "Marin Kitagawa"], ["乾紗寿叶", "Sajuna Inui"], ["乾心寿", "Shinju Inui"]]], ["五等分の花嫁", "The Quintessential Quintuplets", "五等分", [["中野一花", "Ichika Nakano"], ["中野二乃", "Nino Nakano"], ["中野三玖", "Miku Nakano"], ["中野四葉", "Yotsuba Nakano"], ["中野五月", "Itsuki Nakano"]]], ["らんま1/2", "Ranma 1/2", "高橋留美子", [["天道あかね", "Akane Tendo"], ["天道なびき", "Nabiki Tendo"], ["天道かすみ", "Kasumi Tendo"], ["シャンプー", "Shampoo"], ["久遠寺右京", "Ukyo Kuonji"]]], ["うる星やつら", "Urusei Yatsura", "高橋留美子", [["ラム", "Lum"], ["三宅しのぶ", "Shinobu Miyake"], ["ラン", "Ran"], ["弁天", "Benten"]]], ["NANA", "Nana", "矢沢あい", [["大崎ナナ", "Nana Osaki"], ["小松奈々", "Nana Komatsu"], ["芹澤レイラ", "Reira Serizawa"]]], ["カードキャプターさくら", "Cardcaptor Sakura", "CCさくら", [["木之本桜", "Sakura Kinomoto"], ["大道寺知世", "Tomoyo Daidouji"], ["観月歌帆", "Kaho Mizuki"]]], ["美少女戦士セーラームーン", "Sailor Moon", "セーラームーン", [["月野うさぎ", "Usagi Tsukino"], ["水野亜美", "Ami Mizuno"], ["火野レイ", "Rei Hino"], ["木野まこと", "Makoto Kino"], ["愛野美奈子", "Minako Aino"], ["天王はるか", "Haruka Tenoh"], ["海王みちる", "Michiru Kaioh"], ["土萠ほたる", "Hotaru Tomoe"], ["冥王せつな", "Setsuna Meioh"], ["ちびうさ", "Chibiusa"]]], ["新世紀エヴァンゲリオン", "Neon Genesis Evangelion", "エヴァ", [["綾波レイ", "Rei Ayanami"], ["惣流・アスカ・ラングレー", "Asuka Langley Soryu"], ["葛城ミサト", "Misato Katsuragi"]]], ["幽☆遊☆白書", "Yu Yu Hakusho", "幽遊白書", [["雪村螢子", "Keiko Yukimura"], ["ぼたん", "Botan"], ["雪菜", "Yukina"]]]];
+ const fold=s=>s.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96)).replace(/[\s×☆・＝=_.’()【】!'-]/g,'');
+ const roster=women.flatMap(([work,series,alias,entries])=>entries.map(([name,en])=>{
+  const ref=en+' ('+series+')';
+  return {work,name,en,ref,id:'wm-'+fold(ref),terms:[name,en,work,series,alias,en.split(' ').reverse().join(' ')].map(fold)}
+ }));
+ function chooseWomen(fromLibrary){
+  const body=open('漫画の女性キャラ 200人');
+  const query=tag(body,'input','');query.type='text';query.placeholder='名前・作品名・略称で検索';query.setAttribute('aria-label',query.placeholder);
+  const work=tag(body,'select','');work.setAttribute('aria-label','作品');work.add(new Option('全41作品',''));
+  for(const [title] of women)work.add(new Option(title,title));
+  const line=tag(body,'div','','ptop');line.style.cssText='position:sticky;top:-18px;background:var(--card,#221e27);z-index:2;padding:9px 0';
+  const count=tag(line,'small',''),chosen=new Set();
+  const t=state.t3;
+  const used=a=>t.people.some(p=>p.id===a.id||fold(p.tag||'')===fold(a.ref)||fold(p.name||'')===fold(a.name))||t.charas.some(s=>fold(s)===fold(a.ref));
+  const add=button(line,'選択した人物を追加',()=>{
+   if(locked('character')||state.manualEdit||state.t3!==t)return note('人物の固定・手動編集を確認してください');
+   const items=[...chosen].filter(a=>!used(a));if(!items.length)return;
+   UX.checkpoint();
+   for(const a of items){
+    let n=1;while(t.people.some(p=>p.promptAlias==='Character-'+n))n++;
+    t.people.push({id:a.id,name:a.name,tag:a.ref,promptAlias:'Character-'+n,position:'',appearance:'',outfit:'',pose:'',expression:''});
+    t.charas.push(a.ref)
+   }
+   dialog.close();if(fromLibrary)closeSheet('sheetCharaLib');
+   syncT3UI();render();jump('character');toast(items.length+'人を追加しました')
+  },'go');
+  const info=tag(body,'p','','hint'),results=tag(body,'div','');
+  function draw(){
+   const terms=query.value.trim().split(/\s+/).map(fold);
+   const matches=roster.filter(a=>(!work.value||work.value===a.work)&&terms.every(s=>a.terms.some(v=>v.includes(s))));
+   const disabled=locked('character')||state.manualEdit;
+   function syncCount(){count.textContent=matches.length+'件・選択 '+chosen.size+'人';add.disabled=disabled||!chosen.size}
+   syncCount();results.replaceChildren();
+   info.textContent=locked('character')?'人物の固定を解除してから追加してください。':state.manualEdit?'自動版に切り替えてから追加してください。':'選んだ順に英語名と作品名を追加します。画風は変わりません。';
+   if(!matches.length)tag(results,'p','該当なし。検索語や作品を変えてください。');
+   let last='';
+   for(const a of matches){
+    if(last!==a.work){last=a.work;tag(results,'h4',last)}
+    const row=tag(results,'label','','choice'),box=tag(row,'input','');box.type='checkbox';box.style.flexShrink='0';
+    const already=used(a);box.checked=already||chosen.has(a);box.disabled=already||disabled;
+    const desc=tag(row,'span',a.name+(already?'　追加済み':''));tag(desc,'small',a.en,'hint');
+    box.onchange=()=>{if(box.checked)chosen.add(a);else chosen.delete(a);syncCount()}
+   }
+  }
+  query.oninput=work.onchange=draw;draw()
+ }
+ const womenStart=button(panel,'女性キャラを選ぶ（200人）',()=>chooseWomen(false),'btn small gold');
+ womenStart.id='women-start';womenStart.style.width='100%';$('#t3-add-character').parentElement.before(womenStart);
+ const womenLib=button(panel,'漫画の女性キャラ 200人',()=>chooseWomen(true),'btn small gold');
+ womenLib.id='women-lib';$('#charaLibSearch').before(womenLib);
+ const originalOpen=openCharaLib;
+ openCharaLib=function(ref,id){womenLib.hidden=id!=='t3-charaChips';return originalOpen(ref,id)};
  const mangaButton=button($('#t3-style').parentElement,'漫画の画風を選ぶ（60作品）',()=>{
   const body=open('漫画の画風');
   const search=document.createElement('input');search.type='text';search.placeholder='作品名・略称・作画者で検索';search.setAttribute('aria-label',search.placeholder);body.append(search);
