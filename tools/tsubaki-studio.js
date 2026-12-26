@@ -41,7 +41,7 @@
  <details open><summary>カメラ</summary><select id="ratio"><option>2:3</option><option>1:1</option><option>3:2</option><option>9:16</option><option>16:9</option></select> <button id="reset">正面に戻す</button><div id="lens"></div></details>
  <output></output><small id="warning"></small></aside></main>
  <footer><strong id="status"></strong><button id="png">PNG</button><button id="apply" class="go">英文を追記</button></footer>`;
- const q=s=>d.querySelector(s),c=q('canvas'),ctx=c.getContext('2d'),rad=Math.PI/180;
+ const q=s=>d.querySelector(s),c=q('canvas'),rad=Math.PI/180;
  const add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,k)=>a.map(v=>v*k),sub=(a,b)=>add(a,mul(b,-1));
  function rot(a,i,j,t){let b=a.slice(),u=Math.cos(t*rad),v=Math.sin(t*rad);b[i]=a[i]*u-a[j]*v;b[j]=a[i]*v+a[j]*u;return b}
  const yaw=(a,t)=>rot(a,2,0,t);
@@ -278,5 +278,6 @@
   }
   msg(list.length>8?'先頭8人を表示':'保存は端末内1枠');d.showModal();sync()
  };
- new ResizeObserver(()=>{if(d.open)draw()}).observe(c.parentElement)
+ if(typeof ResizeObserver==='function')new ResizeObserver(()=>{if(d.open)draw()}).observe(c.parentElement)
+ else window.addEventListener("resize",()=>{if(d.open)draw()});
 })();
