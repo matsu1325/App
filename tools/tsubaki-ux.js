@@ -424,5 +424,5 @@ const UX = (() => {
   }
   addStyle();installLayout();installSheets();installLibrary();installSaved();installBackup();
   // No eager migration or classification: existing values stay byte-for-byte unchanged until an explicit edit.
-  return {classificationPlan,showClassification,applyClassification,undoStep,versions:()=>clone(versions),prefs,ui,exportBackup,openEditor,renderSaved};
+  return {checkpoint,classificationPlan,showClassification,applyClassification,undoStep,versions:()=>clone(versions),prefs,ui,exportBackup,openEditor,renderSaved};
 })();
